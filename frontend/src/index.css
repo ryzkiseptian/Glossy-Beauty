@@ -1,0 +1,176 @@
+/* FILE: src/index.css */
+
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+@import "tailwindcss";
+
+/* ── CSS Variables ────────────────────────────────────────── */
+:root {
+  --pink-50:  #FFF0F5;
+  --pink-100: #FFD6E8;
+  --pink-200: #FFB3D1;
+  --pink-400: #FF6B9D;
+  --pink-500: #E91E8C;
+  --pink-600: #C2185B;
+  --cream:    #FFF8FB;
+  --dark:     #2D1B35;
+  --gray-mid: #8B7B8B;
+  --radius:   14px;
+  --shadow:   0 4px 24px rgba(233,30,140,0.10);
+}
+
+/* ── Base ─────────────────────────────────────────────────── */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background-color: var(--cream);
+  color: var(--dark);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 {
+  font-family: 'Playfair Display', serif;
+}
+
+/* ── Scrollbar custom ─────────────────────────────────────── */
+::-webkit-scrollbar       { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f1f1f1; }
+::-webkit-scrollbar-thumb { background: var(--pink-200); border-radius: 99px; }
+
+/* ── Utility classes Glamora ──────────────────────────────── */
+.btn-pink {
+  background: linear-gradient(135deg, var(--pink-400) 0%, var(--pink-500) 100%);
+  color: white;
+  border: none;
+  border-radius: 99px;
+  padding: 10px 24px;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 14px rgba(233,30,140,0.30);
+}
+.btn-pink:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(233,30,140,0.40);
+}
+.btn-pink:active {
+  transform: translateY(0);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--pink-500);
+  border: 2px solid var(--pink-400);
+  border-radius: 99px;
+  padding: 8px 22px;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-outline:hover {
+  background: var(--pink-50);
+}
+
+.card {
+  background: white;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 32px rgba(233,30,140,0.15);
+}
+
+.badge-diskon {
+  background: #FF3366;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.5px;
+}
+
+.badge-new {
+  background: #00C897;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.badge-best {
+  background: var(--pink-400);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.harga-coret {
+  text-decoration: line-through;
+  color: var(--gray-mid);
+  font-size: 12px;
+}
+
+.harga-utama {
+  color: var(--pink-500);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.rating-star {
+  color: #FFC107;
+  font-size: 13px;
+}
+
+/* ── Swiper override ──────────────────────────────────────── */
+.swiper-pagination-bullet-active {
+  background: var(--pink-400) !important;
+}
+.swiper-button-next::after,
+.swiper-button-prev::after {
+  color: var(--pink-400) !important;
+  font-size: 18px !important;
+}
+
+/* ── Skeleton loader ──────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e8e8e8 50%, #f0f0f0 75%);
+  background-size: 400px 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 8px;
+}
+
+/* ── Countdown timer ──────────────────────────────────────── */
+.countdown-box {
+  background: var(--dark);
+  color: white;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 700;
+  font-size: 18px;
+  min-width: 40px;
+  text-align: center;
+}
