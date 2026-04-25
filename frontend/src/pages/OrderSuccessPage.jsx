@@ -1,135 +1,157 @@
 import { useParams, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { getPesananDetail } from '../api/checkout'
-import { CheckCircle, Package, ChevronRight } from 'lucide-react'
- 
+import { CheckCircle2, Gift, Package, ReceiptText } from 'lucide-react'
+import { getPesananDetail } from '../services/checkout'
+import Button from '../components/ui/Button'
+import PageContainer from '../components/ui/PageContainer'
+import SurfaceCard from '../components/ui/SurfaceCard'
+import { PageLoader } from '../components/ui/PageState'
+import { FALLBACK_PRODUCT_IMAGE, resolveProductImage } from '../utils/productImageResolver'
+
 const formatRp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID')
- 
+
 export default function OrderSuccessPage() {
   const { kode } = useParams()
- 
+
   const { data: pesanan, isLoading } = useQuery({
     queryKey: ['pesanan', kode],
-    queryFn:  () => getPesananDetail(kode),
+    queryFn: () => getPesananDetail(kode),
   })
- 
-  if (isLoading) return (
-    <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
-      <div className="skeleton" style={{ width: 600, height: 400, borderRadius: 20 }} />
-    </div>
-  )
- 
+
+  if (isLoading) {
+    return <PageLoader label="Memuat detail pesanan..." />
+  }
+
   return (
-    <div style={{ background: '#FFF8FB', minHeight: '100vh', padding: '48px 24px' }}>
-      <div style={{ maxWidth: 640, margin: '0 auto' }}>
-        {/* Success card */}
-        <div style={{
-          background: 'white', borderRadius: 24, padding: 40,
-          boxShadow: '0 8px 48px rgba(233,30,140,0.12)', textAlign: 'center', marginBottom: 24,
-        }}>
-          {/* Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginBottom: 28 }}>
-            <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <span style={{ color: 'white', fontSize: 20 }}>✿</span>
-            </div>
-            <p style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: 20, color: '#2D1B35' }}>GLAMORA</p>
-          </div>
- 
-          <div style={{ width: 72, height: 72, borderRadius: '50%', background: '#E8F5E9', margin: '0 auto 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <CheckCircle size={36} color="#00C897" fill="#00C897" />
-          </div>
- 
-          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 26, fontWeight: 700, color: '#2D1B35', marginBottom: 8 }}>
-            Terima Kasih! 🎀
-          </h2>
-          <p style={{ color: '#8B7B8B', fontSize: 14, marginBottom: 24 }}>
-            Pesanan kamu berhasil dibuat. Kami akan segera memproses pesananmu.
-          </p>
- 
-          {/* Order code */}
-          <div style={{
-            background: '#FFF0F5', borderRadius: 14, padding: '16px 24px', marginBottom: 28,
-          }}>
-            <p style={{ fontSize: 12, color: '#8B7B8B', marginBottom: 6 }}>Nomor Pesanan</p>
-            <p style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, color: '#E91E8C', letterSpacing: '1px' }}>
-              {kode}
-            </p>
-          </div>
- 
-          {pesanan && (
-            <div style={{ textAlign: 'left', marginBottom: 28 }}>
-              {pesanan.detail?.map(item => (
-                <div key={item.id_detail} style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
-                  <div style={{ width: 48, height: 48, borderRadius: 10, background: '#FFE4EF', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>
-                    {item.foto_produk ? <img src={`/storage/${item.foto_produk}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '✿'}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: 13, fontWeight: 600, color: '#2D1B35' }}>{item.nama_produk}</p>
-                    {item.nama_shade && <p style={{ fontSize: 11, color: '#E91E8C' }}>{item.nama_shade}</p>}
-                    <p style={{ fontSize: 12, color: '#8B7B8B' }}>x{item.jumlah} · {formatRp(item.subtotal)}</p>
-                  </div>
-                </div>
-              ))}
- 
-              <div style={{ borderTop: '2px solid #FFE4EF', paddingTop: 14, marginTop: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 700 }}>
-                  <span style={{ color: '#2D1B35' }}>Total Pembayaran</span>
-                  <span style={{ color: '#E91E8C', fontFamily: "'Playfair Display', serif", fontSize: 18 }}>{formatRp(pesanan.total_harga)}</span>
-                </div>
-                <p style={{ fontSize: 12, color: '#8B7B8B', marginTop: 6 }}>
-                  Metode: {pesanan.metode_bayar?.toUpperCase()} · {pesanan.kurir} {pesanan.layanan_kurir}
-                </p>
+    <div className="page-shell py-12">
+      <PageContainer>
+        <div className="mx-auto grid max-w-5xl gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+          <SurfaceCard className="px-6 py-8 sm:px-8">
+            <div className="flex items-center justify-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-500 text-white shadow-card">
+                <CheckCircle2 size={22} />
+              </div>
+              <div className="text-center sm:text-left">
+                <p className="eyebrow">Order Confirmed</p>
+                <p className="font-display text-2xl font-bold text-ink-900">Pesanan berhasil dibuat</p>
               </div>
             </div>
-          )}
- 
-          {/* Payment methods icons */}
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 28 }}>
-            {['Transfer', 'Midtrans', 'GoPay', 'OVO', 'COD', 'GRIS'].map(p => (
-              <span key={p} style={{ background: '#FFF0F5', borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: '#8B7B8B' }}>{p}</span>
-            ))}
+
+            <div className="mt-8 rounded-card border border-brand-100 bg-brand-50/80 px-5 py-4 text-center">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-ink-500">Nomor pesanan</p>
+              <p className="mt-3 font-display text-3xl font-bold text-brand-500">{kode}</p>
+            </div>
+
+            <div className="mt-8">
+              <div className="mb-4 flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-100 text-brand-500">
+                  <ReceiptText size={18} />
+                </div>
+                <div>
+                  <p className="eyebrow">Order Summary</p>
+                  <h2 className="mt-1 text-xl font-bold text-ink-900">Ringkasan pembelian</h2>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {(pesanan?.detail || []).map((item) => {
+                  const imageSrc = resolveProductImage(
+                    item.produk || { nama_produk: item.nama_produk, foto_utama: item.foto_produk, foto_url: item.foto_url }
+                  )
+
+                  return (
+                    <div
+                      key={item.id || `${item.id_produk}-${item.nama_produk}`}
+                      className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-4 rounded-card border border-brand-100 bg-surface-50 p-4"
+                    >
+                      <div className="overflow-hidden rounded-[1.15rem] bg-white p-2 shadow-soft">
+                        <div className="aspect-square">
+                          <img
+                            src={imageSrc}
+                            alt={item.nama_produk}
+                            className="h-full w-full object-contain"
+                            onError={(event) => {
+                              event.currentTarget.src = FALLBACK_PRODUCT_IMAGE
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-ink-900">{item.nama_produk}</p>
+                        {item.nama_shade && <p className="mt-1 text-xs font-semibold text-brand-500">{item.nama_shade}</p>}
+                        <div className="mt-2 flex items-center justify-between gap-3 text-sm text-ink-600">
+                          <span>x{item.jumlah}</span>
+                          <span className="font-semibold text-ink-900">{formatRp(item.subtotal)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Button as={Link} to="/pesanan" size="lg" className="flex-1" iconLeft={<Package size={16} />}>
+                Lacak Pesanan
+              </Button>
+              <Button as={Link} to="/" variant="secondary" size="lg" className="flex-1">
+                Lanjut Belanja
+              </Button>
+            </div>
+          </SurfaceCard>
+
+          <div className="grid gap-6">
+            <SurfaceCard variant="soft" className="p-6">
+              <p className="eyebrow">Payment Detail</p>
+              <h2 className="mt-2 font-display text-2xl font-bold text-ink-900">Pembayaran tercatat</h2>
+
+              <div className="mt-5 space-y-3 rounded-card border border-brand-100 bg-white p-5">
+                <SummaryRow label="Total pembayaran" value={formatRp(pesanan?.total_harga || 0)} accent />
+                <SummaryRow label="Metode bayar" value={(pesanan?.metode_bayar || '-').toUpperCase()} />
+                <SummaryRow label="Kurir" value={`${pesanan?.kurir || '-'} ${pesanan?.layanan_kurir || ''}`.trim()} />
+                <SummaryRow label="Status pesanan" value={pesanan?.status_pesanan || '-'} />
+              </div>
+            </SurfaceCard>
+
+            <SurfaceCard variant="dark" className="p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="eyebrow !text-brand-200">Bonus</p>
+                  <h2 className="mt-2 font-display text-3xl font-bold">Voucher belanja berikutnya</h2>
+                  <p className="mt-3 text-sm leading-7 text-white/80">
+                    Simpan kode ini untuk pembelian selanjutnya dengan minimum belanja Rp 50.000.
+                  </p>
+                </div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-brand-200">
+                  <Gift size={20} />
+                </div>
+              </div>
+
+              <div className="mt-6 rounded-card border border-white/10 bg-white/8 px-5 py-4">
+                <div className="flex items-end justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/60">Kode promo</p>
+                    <p className="mt-2 font-display text-3xl font-bold text-brand-200">GLOSSY10</p>
+                  </div>
+                  <p className="font-display text-4xl font-bold text-white">10%</p>
+                </div>
+              </div>
+            </SurfaceCard>
           </div>
- 
-          <Link to="/pesanan">
-            <button style={{
-              width: '100%', padding: '14px',
-              background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-              border: 'none', borderRadius: 12, color: 'white',
-              fontSize: 14, fontWeight: 700, cursor: 'pointer',
-              boxShadow: '0 4px 16px rgba(233,30,140,0.3)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-            }}>
-              <Package size={16} /> Lacak Pesanan
-            </button>
-          </Link>
-          <Link to="/" style={{ textDecoration: 'none' }}>
-            <button style={{
-              width: '100%', padding: '12px', background: '#FFF0F5',
-              border: 'none', borderRadius: 12, color: '#E91E8C',
-              fontSize: 13, fontWeight: 600, cursor: 'pointer', marginTop: 10,
-            }}>
-              Lanjut Belanja
-            </button>
-          </Link>
         </div>
- 
-        {/* Voucher promo */}
-        <div style={{
-          background: 'linear-gradient(135deg, #2D1B35, #4A0E3A)',
-          borderRadius: 16, padding: '20px 24px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        }}>
-          <div>
-            <p style={{ color: '#FF6B9D', fontSize: 11, fontWeight: 700, letterSpacing: '1px', marginBottom: 4 }}>🎁 HADIAH UNTUK KAMU</p>
-            <p style={{ color: 'white', fontSize: 13, fontWeight: 600 }}>Voucher belanja berikutnya</p>
-            <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 11 }}>Min. belanja Rp 50.000</p>
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <p style={{ fontFamily: "'Playfair Display', serif", fontSize: 26, fontWeight: 700, color: '#FF6B9D' }}>10%</p>
-            <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 10 }}>GLAMORA10</p>
-          </div>
-        </div>
-      </div>
+      </PageContainer>
+    </div>
+  )
+}
+
+function SummaryRow({ label, value, accent = false }) {
+  return (
+    <div className="flex items-center justify-between gap-4 text-sm">
+      <span className="text-ink-600">{label}</span>
+      <span className={accent ? 'font-display text-2xl font-bold text-brand-500' : 'font-semibold text-ink-900'}>
+        {value}
+      </span>
     </div>
   )
 }

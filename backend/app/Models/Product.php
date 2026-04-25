@@ -1,0 +1,115 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\Model;
+
+class Product extends Model
+{
+    use SoftDeletes;
+
+    protected $fillable = [
+        'name',
+        'slug',
+        'description',
+        'category_id',
+        'brand_id',
+        'price',
+        'stock',
+        'image',
+        'is_active',
+    ];
+
+    protected $appends = ['image_url', 'total_stock'];
+    protected $casts = [
+        'price' => 'decimal:2',
+        'is_active' => 'boolean',
+    ];
+
+    // accessor untuk full URL gambar
+    public function getImageUrlAttribute()
+    {
+        $image = $this->image;
+
+        if (! $image) {
+            return null;
+        }
+
+        if (filter_var($image, FILTER_VALIDATE_URL)) {
+            return $image;
+        }
+
+        return asset('storage/' . $image);
+    }
+
+    public function category()
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    public function brand()
+    {
+        return $this->belongsTo(Brand::class);
+    }
+
+    public function getTotalStockAttribute(): int
+    {
+        $hasAnyVariant = false;
+
+        if (array_key_exists('all_variants_count', $this->attributes)) {
+            $hasAnyVariant = (int) $this->attributes['all_variants_count'] > 0;
+        } elseif ($this->relationLoaded('allVariants')) {
+            $hasAnyVariant = $this->allVariants->isNotEmpty();
+        } elseif ($this->exists) {
+            $hasAnyVariant = ProductVariant::query()
+                ->where('product_id', $this->id)
+                ->exists();
+        }
+
+        if ($this->relationLoaded('variants')) {
+            $activeStock = (int) $this->variants->sum(fn ($variant) => (int) ($variant->stock ?? 0));
+
+            if ($hasAnyVariant) {
+                return $activeStock;
+            }
+
+            return (int) ($this->attributes['stock'] ?? 0);
+        }
+
+        if (! $hasAnyVariant) {
+            return (int) ($this->attributes['stock'] ?? 0);
+        }
+
+        return (int) $this->variants()->sum('stock');
+    }
+
+    public function variants()
+    {
+        return $this->hasMany(ProductVariant::class)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    public function allVariants()
+    {
+        return $this->hasMany(ProductVariant::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (self $product) {
+            $variantQuery = ProductVariant::withTrashed()->where('product_id', $product->id);
+
+            if ($product->isForceDeleting()) {
+                $variantQuery->forceDelete();
+                return;
+            }
+
+            $variantQuery->get()->each->delete();
+        });
+    }
+}

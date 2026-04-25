@@ -1,464 +1,596 @@
-// FILE: src/pages/ProductDetailPage.jsx
-
-import { useState } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ShoppingCart, Heart, Star, ChevronRight, Minus, Plus, Share2, Shield, Truck, RotateCcw } from 'lucide-react'
-import { getProdukDetail } from '../api/produk'
+import {
+  ChevronRight,
+  Heart,
+  Minus,
+  Plus,
+  RotateCcw,
+  Share2,
+  Shield,
+  ShoppingCart,
+  Sparkles,
+  Star,
+  Truck,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import { getProdukDetail } from '../services/produk'
 import { useCartStore } from '../store/cartStore'
 import { useAuthStore } from '../store/authStore'
-import ProductCard from '../components/ProductCard'
-import toast from 'react-hot-toast'
+import { orderProductShades } from '../data/productImageMap'
+import ProductGrid from '../components/product/ProductGrid'
+import {
+  FALLBACK_PRODUCT_IMAGE,
+  resolveProductImageCandidates,
+} from '../utils/productImageResolver'
 
 const formatRp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID')
 
-export default function ProductDetailPage() {
-  const { slug }  = useParams()
-  const navigate  = useNavigate()
-  const addItem   = useCartStore(s => s.addItem)
-  const isLogin   = useAuthStore(s => s.isLoggedIn())
+const PRODUCT_BENEFITS = [
+  {
+    icon: Shield,
+    title: 'Original & aman',
+    description: 'Dari brand yang familiar dan gampang dicek.',
+    accent: 'bg-emerald-100 text-emerald-600',
+  },
+  {
+    icon: Truck,
+    title: 'Packing aman',
+    description: 'Dikirim rapi biar sampai ready to use.',
+    accent: 'bg-brand-50 text-brand-600',
+  },
+  {
+    icon: RotateCcw,
+    title: 'Bisa dibantu',
+    description: 'Ada bantuan kalau produk yang datang tidak sesuai.',
+    accent: 'bg-sky-100 text-sky-600',
+  },
+]
 
-  const [selectedPhoto, setSelectedPhoto] = useState(0)
-  const [selectedShade, setSelectedShade] = useState(null)
-  const [qty, setQty]                     = useState(1)
-  const [activeTab, setActiveTab]         = useState('deskripsi')
+export default function ProductDetailPage() {
+  const { slug } = useParams()
+  const navigate = useNavigate()
+  const addItem = useCartStore((state) => state.addItem)
+  const isLogin = useAuthStore((state) => state.isLoggedIn?.() ?? !!state.token)
+
+  const [selectedShadeId, setSelectedShadeId] = useState(null)
+  const [qty, setQty] = useState(1)
+  const [activeTab, setActiveTab] = useState('deskripsi')
+  const [imageIndex, setImageIndex] = useState(0)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['produk-detail', slug],
-    queryFn:  () => getProdukDetail(slug),
+    queryFn: () => getProdukDetail(slug),
+    enabled: Boolean(slug),
   })
 
-  if (isLoading) return (
-    <div style={{ maxWidth: 1280, margin: '0 auto', padding: '40px 24px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40 }}>
-        <div>
-          <div className="skeleton" style={{ height: 440, borderRadius: 16 }} />
-          <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-            {[...Array(4)].map((_, i) => <div key={i} className="skeleton" style={{ width: 76, height: 76, borderRadius: 10 }} />)}
-          </div>
-        </div>
-        <div>
-          <div className="skeleton" style={{ height: 28, width: '70%', marginBottom: 12 }} />
-          <div className="skeleton" style={{ height: 20, width: '40%', marginBottom: 20 }} />
-          <div className="skeleton" style={{ height: 36, width: '50%', marginBottom: 30 }} />
-          <div className="skeleton" style={{ height: 120, marginBottom: 20 }} />
-          <div className="skeleton" style={{ height: 52, borderRadius: 99 }} />
-        </div>
-      </div>
-    </div>
-  )
+  const produk = data?.produk
+  const serupa = Array.isArray(data?.serupa) ? data.serupa.filter(Boolean) : []
+  const shades = Array.isArray(produk?.shades)
+    ? orderProductShades(produk?.nama_produk, produk.shades).filter(Boolean)
+    : []
+  const hasAnyShade = shades.length > 0
+  const hasShadeOptions = shades.length > 1
+  const selectedShade = shades.find((shade) => shade.id_shade === selectedShadeId) || shades[0] || null
+  const displayPrice = selectedShade?.harga ?? produk?.harga ?? 0
+  const displayStock = selectedShade?.stok ?? produk?.stok ?? 0
+  const isAvailable = displayStock > 0
+  const imageCandidates = resolveProductImageCandidates(produk, selectedShade)
+  const galleryImages = [...new Set(imageCandidates)].filter(Boolean)
+  const thumbnailImages = galleryImages.slice(0, 4)
+  const safeImageIndex = Math.min(imageIndex, Math.max(galleryImages.length - 1, 0))
+  const imageSrc = galleryImages[safeImageIndex] || FALLBACK_PRODUCT_IMAGE
+  const ulasan = Array.isArray(produk?._raw?.reviews)
+    ? produk._raw.reviews
+    : Array.isArray(produk?.ulasan)
+      ? produk.ulasan
+      : []
+  const ratingCount = ulasan.length || produk?.total_ulasan || 0
+  const avgRating = Number(produk?._raw?.average_rating ?? produk?.rating ?? 0)
 
-  if (error) return (
-    <div style={{ textAlign: 'center', padding: '80px 24px' }}>
-      <p style={{ fontSize: 18, color: '#8B7B8B' }}>Produk tidak ditemukan 😢</p>
-      <Link to="/katalog" className="btn-pink" style={{ marginTop: 20, display: 'inline-block', textDecoration: 'none' }}>Kembali ke Katalog</Link>
-    </div>
-  )
+  useEffect(() => {
+    setSelectedShadeId(shades[0]?.id_shade ?? null)
+    setQty(1)
+  }, [produk?.id_produk])
 
-  const produk  = data?.produk
-  const serupa  = data?.serupa || []
-  const fotos   = produk?.foto_produk || []
-  const shades  = produk?.shade_produk || []
-  const ulasan  = produk?.ulasan || []
+  useEffect(() => {
+    setImageIndex(0)
+  }, [produk?.id_produk, selectedShadeId])
 
-  const diskon = produk?.harga_coret && produk.harga_coret > produk.harga
-    ? Math.round(((produk.harga_coret - produk.harga) / produk.harga_coret) * 100)
-    : produk?.diskon_persen || 0
+  useEffect(() => {
+    if (imageIndex > Math.max(galleryImages.length - 1, 0)) {
+      setImageIndex(0)
+    }
+  }, [galleryImages.length, imageIndex])
 
-  const mainPhoto = fotos[selectedPhoto]?.url_foto || produk?.foto_utama
+  const handleImageError = () => {
+    setImageIndex((current) => {
+      if (current < galleryImages.length - 1) return current + 1
+      return current
+    })
+  }
+
+  const ensurePurchaseReady = () => {
+    if (!isLogin) {
+      navigate('/login')
+      return false
+    }
+
+    if (hasShadeOptions && !selectedShade) {
+      toast.error('Pilih shade dulu sebelum checkout.')
+      return false
+    }
+
+    if (!isAvailable) {
+      toast.error('Produk ini sedang kosong.')
+      return false
+    }
+
+    return true
+  }
+
+  const buildCartProduct = () => ({
+    ...produk,
+    harga: displayPrice,
+    foto_utama: selectedShade?.foto_utama || produk?.foto_utama,
+  })
 
   const handleAddCart = () => {
-    if (!isLogin) { navigate('/login'); return }
-    if (shades.length > 0 && !selectedShade) {
-      toast.error('Pilih shade terlebih dahulu!'); return
-    }
-    addItem(produk, selectedShade, qty)
-    toast.success(`${produk.nama_produk} ditambahkan! 🛒`)
+    if (!ensurePurchaseReady()) return
+    addItem(buildCartProduct(), selectedShade, qty)
+    toast.success(`${produk.nama_produk} sudah masuk ke keranjang`)
   }
 
   const handleBuyNow = () => {
-    if (!isLogin) { navigate('/login'); return }
-    if (shades.length > 0 && !selectedShade) {
-      toast.error('Pilih shade terlebih dahulu!'); return
-    }
-    addItem(produk, selectedShade, qty)
+    if (!ensurePurchaseReady()) return
+    addItem(buildCartProduct(), selectedShade, qty)
     navigate('/keranjang')
   }
 
-  // Rating breakdown
-  const ratingCount = ulasan.length || produk?.total_ulasan || 0
-  const avgRating   = Number(produk?.rating || 0)
-
-  return (
-    <div style={{ background: '#FFF8FB', minHeight: '100vh' }}>
-      <div style={{ maxWidth: 1280, margin: '0 auto', padding: '28px 24px' }}>
-
-        {/* Breadcrumb */}
-        <div style={{ marginBottom: 24, fontSize: 13, color: '#8B7B8B', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Link to="/" style={{ color: '#E91E8C', textDecoration: 'none' }}>Home</Link>
-          <ChevronRight size={13} />
-          <Link to="/katalog" style={{ color: '#E91E8C', textDecoration: 'none' }}>Katalog</Link>
-          <ChevronRight size={13} />
-          {produk?.kategori && (
-            <>
-              <Link to={`/katalog?kategori=${produk.kategori.slug}`} style={{ color: '#E91E8C', textDecoration: 'none' }}>
-                {produk.kategori.nama_kategori}
-              </Link>
-              <ChevronRight size={13} />
-            </>
-          )}
-          <span style={{ color: '#2D1B35', fontWeight: 500 }}>{produk?.nama_produk}</span>
-        </div>
-
-        {/* ── MAIN PRODUCT AREA ─────────────────────────────── */}
-        <div style={{
-          display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 40,
-          background: 'white', borderRadius: 20, padding: 32,
-          boxShadow: '0 4px 24px rgba(233,30,140,0.07)',
-          marginBottom: 32,
-        }}>
-
-          {/* LEFT: Photo Gallery */}
-          <div>
-            {/* Main Photo */}
-            <div style={{
-              height: 420, borderRadius: 16, overflow: 'hidden',
-              background: 'linear-gradient(135deg, #FFF0F5, #FFE4EF)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              marginBottom: 14, position: 'relative',
-            }}>
-              {diskon > 0 && (
-                <div style={{
-                  position: 'absolute', top: 16, left: 16,
-                  background: '#FF3366', color: 'white',
-                  fontWeight: 700, fontSize: 13, padding: '6px 12px', borderRadius: 8,
-                }}>-{diskon}%</div>
-              )}
-              <button style={{
-                position: 'absolute', top: 16, right: 16,
-                width: 38, height: 38, borderRadius: '50%',
-                background: 'white', border: 'none', cursor: 'pointer',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: '0 2px 10px rgba(0,0,0,0.1)',
-              }}>
-                <Heart size={18} color="#FF6B9D" />
-              </button>
-
-              {mainPhoto ? (
-                <img
-                  src={`/storage/${mainPhoto}`}
-                  alt={produk?.nama_produk}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  onError={e => { e.target.src = `https://placehold.co/500x420/FFE4EF/E91E8C?text=Glamora` }}
-                />
-              ) : (
-                <span style={{ fontSize: 80 }}>✿</span>
-              )}
-            </div>
-
-            {/* Thumbnails */}
-            {fotos.length > 1 && (
-              <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
-                {fotos.map((foto, i) => (
-                  <div key={i}
-                    onClick={() => setSelectedPhoto(i)}
-                    style={{
-                      width: 76, height: 76, flexShrink: 0, borderRadius: 10,
-                      overflow: 'hidden', cursor: 'pointer',
-                      border: `2.5px solid ${selectedPhoto === i ? '#E91E8C' : '#FFE4EF'}`,
-                      transition: 'border-color 0.15s',
-                    }}
-                  >
-                    <img src={`/storage/${foto.url_foto}`} alt=""
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      onError={e => { e.target.src = `https://placehold.co/76x76/FFE4EF/E91E8C?text=✿` }}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* RIGHT: Product Info */}
-          <div>
-            {/* Brand */}
-            <p style={{ fontSize: 11, fontWeight: 700, color: '#E91E8C', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: 8 }}>
-              {produk?.brand?.nama_brand}
-            </p>
-
-            {/* Nama */}
-            <h1 style={{
-              fontFamily: "'Playfair Display', serif",
-              fontSize: 26, fontWeight: 700, color: '#2D1B35',
-              lineHeight: 1.3, marginBottom: 14,
-            }}>
-              {produk?.nama_produk}
-            </h1>
-
-            {/* Rating */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-              <div style={{ display: 'flex', gap: 2 }}>
-                {[1,2,3,4,5].map(i => (
-                  <Star key={i} size={16}
-                    fill={i <= Math.round(avgRating) ? '#FFC107' : 'none'}
-                    color={i <= Math.round(avgRating) ? '#FFC107' : '#DDD'}
-                  />
-                ))}
-              </div>
-              <span style={{ fontSize: 14, fontWeight: 600, color: '#2D1B35' }}>{avgRating.toFixed(1)}</span>
-              <span style={{ color: '#8B7B8B', fontSize: 13 }}>({ratingCount} ulasan)</span>
-              <span style={{ color: '#8B7B8B', fontSize: 13 }}>· {produk?.total_terjual || 0} terjual</span>
-            </div>
-
-            {/* Harga */}
-            <div style={{
-              background: '#FFF0F5', borderRadius: 12, padding: '14px 18px', marginBottom: 24,
-              display: 'flex', alignItems: 'center', gap: 16,
-            }}>
-              <p style={{ fontFamily: "'Playfair Display', serif", fontSize: 30, fontWeight: 700, color: '#E91E8C' }}>
-                {formatRp(produk?.harga)}
-              </p>
-              {produk?.harga_coret && produk.harga_coret > produk.harga && (
-                <>
-                  <p style={{ fontSize: 16, color: '#8B7B8B', textDecoration: 'line-through' }}>
-                    {formatRp(produk.harga_coret)}
-                  </p>
-                  <span style={{
-                    background: '#FF3366', color: 'white',
-                    fontSize: 13, fontWeight: 700, padding: '4px 10px', borderRadius: 8,
-                  }}>Hemat {diskon}%</span>
-                </>
-              )}
-            </div>
-
-            {/* Shade Picker */}
-            {shades.length > 0 && (
-              <div style={{ marginBottom: 24 }}>
-                <p style={{ fontSize: 13, fontWeight: 700, color: '#2D1B35', marginBottom: 10 }}>
-                  Shade: <span style={{ color: '#E91E8C', fontWeight: 600 }}>{selectedShade?.nama_shade || 'Pilih shade'}</span>
-                </p>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  {shades.map(shade => (
-                    <button key={shade.id_shade}
-                      onClick={() => setSelectedShade(selectedShade?.id_shade === shade.id_shade ? null : shade)}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 8,
-                        padding: '8px 14px', borderRadius: 99,
-                        border: `2px solid ${selectedShade?.id_shade === shade.id_shade ? '#E91E8C' : '#FFD6E8'}`,
-                        background: selectedShade?.id_shade === shade.id_shade ? '#FFF0F5' : 'white',
-                        cursor: 'pointer', transition: 'all 0.15s',
-                      }}
-                    >
-                      {shade.kode_warna && (
-                        <div style={{
-                          width: 18, height: 18, borderRadius: '50%',
-                          background: shade.kode_warna, border: '2px solid rgba(0,0,0,0.1)',
-                          flexShrink: 0,
-                        }} />
-                      )}
-                      <span style={{ fontSize: 12, fontWeight: 600, color: '#2D1B35' }}>{shade.nama_shade}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Qty */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 28 }}>
-              <p style={{ fontSize: 13, fontWeight: 700, color: '#2D1B35' }}>Jumlah:</p>
-              <div style={{ display: 'flex', alignItems: 'center', border: '2px solid #FFD6E8', borderRadius: 99, overflow: 'hidden' }}>
-                <button
-                  onClick={() => setQty(q => Math.max(1, q - 1))}
-                  style={{ width: 38, height: 38, border: 'none', background: '#FFF0F5', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Minus size={14} color="#E91E8C" />
-                </button>
-                <span style={{ width: 44, textAlign: 'center', fontSize: 15, fontWeight: 700, color: '#2D1B35' }}>{qty}</span>
-                <button
-                  onClick={() => setQty(q => Math.min(produk?.stok || 99, q + 1))}
-                  style={{ width: 38, height: 38, border: 'none', background: '#FFF0F5', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Plus size={14} color="#E91E8C" />
-                </button>
-              </div>
-              <span style={{ fontSize: 13, color: '#8B7B8B' }}>Stok: {produk?.stok || 0}</span>
-            </div>
-
-            {/* CTA Buttons */}
-            <div style={{ display: 'flex', gap: 12, marginBottom: 28 }}>
-              <button onClick={handleAddCart} style={{
-                flex: 1, padding: '14px 0',
-                background: '#FFF0F5', border: '2px solid #FF6B9D',
-                borderRadius: 99, color: '#E91E8C', fontSize: 14, fontWeight: 700,
-                cursor: 'pointer', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', gap: 8, transition: 'all 0.2s',
-              }}
-                onMouseEnter={e => e.currentTarget.style.background = '#FFD6E8'}
-                onMouseLeave={e => e.currentTarget.style.background = '#FFF0F5'}
-              >
-                <ShoppingCart size={16} /> Keranjang
-              </button>
-              <button onClick={handleBuyNow} style={{
-                flex: 1.5, padding: '14px 0',
-                background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-                border: 'none', borderRadius: 99,
-                color: 'white', fontSize: 14, fontWeight: 700,
-                cursor: 'pointer', boxShadow: '0 4px 16px rgba(233,30,140,0.35)',
-                transition: 'all 0.2s',
-              }}
-                onMouseEnter={e => e.currentTarget.style.opacity = '0.9'}
-                onMouseLeave={e => e.currentTarget.style.opacity = '1'}
-              >
-                Beli Sekarang
-              </button>
-            </div>
-
-            {/* Jaminan */}
-            <div style={{ display: 'flex', gap: 16, padding: '16px', background: '#FFF8FB', borderRadius: 12, border: '1px solid #FFE4EF' }}>
-              {[
-                { icon: <Shield size={16} color="#00C897" />, text: '100% Original' },
-                { icon: <Truck size={16} color="#FF6B9D" />,  text: 'Gratis Ongkir' },
-                { icon: <RotateCcw size={16} color="#4FC3F7" />, text: '7 Hari Return' },
-              ].map((item, i) => (
-                <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, textAlign: 'center' }}>
-                  {item.icon}
-                  <span style={{ fontSize: 11, fontWeight: 600, color: '#2D1B35' }}>{item.text}</span>
-                </div>
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-app px-4 py-10 sm:px-6 lg:px-8">
+        <div className="grid gap-8 lg:grid-cols-[1fr_1.02fr]">
+          <div className="space-y-4">
+            <div className="skeleton h-[30rem] rounded-[2rem]" />
+            <div className="grid grid-cols-4 gap-3">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div key={index} className="skeleton h-24 rounded-[1.25rem]" />
               ))}
             </div>
           </div>
+          <div className="space-y-4">
+            <div className="skeleton h-10 w-2/3 rounded-xl" />
+            <div className="skeleton h-6 w-1/3 rounded-xl" />
+            <div className="skeleton h-28 rounded-[1.5rem]" />
+            <div className="skeleton h-24 rounded-[1.5rem]" />
+            <div className="skeleton h-14 rounded-full" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (error || !produk) {
+    return (
+      <div className="px-4 py-20 text-center sm:px-6 lg:px-8">
+        <p className="text-lg text-ink-500">Produk ini belum tersedia</p>
+        <Link
+          to="/katalog"
+          className="mt-5 inline-flex rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600"
+        >
+          Balik ke Katalog
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-[linear-gradient(180deg,#fcf8f7_0%,#fffdfc_35%,#f3ecea_100%)]">
+      <div className="mx-auto max-w-app px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-ink-500">
+          <Link to="/" className="font-medium text-brand-600">Beranda</Link>
+          <ChevronRight size={14} />
+          <Link to="/katalog" className="font-medium text-brand-600">Katalog</Link>
+          {produk?.kategori && (
+            <>
+              <ChevronRight size={14} />
+              <Link
+                to={`/katalog?kategori=${produk.kategori.slug || ''}`}
+                className="font-medium text-brand-600"
+              >
+                {produk.kategori.nama_kategori}
+              </Link>
+            </>
+          )}
+          <ChevronRight size={14} />
+          <span className="font-semibold text-ink-900">{produk.nama_produk}</span>
         </div>
 
-        {/* ── TABS: Deskripsi / Ulasan ───────────────────────── */}
-        <div style={{
-          background: 'white', borderRadius: 20, padding: 32,
-          boxShadow: '0 4px 24px rgba(233,30,140,0.07)', marginBottom: 32,
-        }}>
-          {/* Tab bar */}
-          <div style={{ display: 'flex', gap: 0, borderBottom: '2px solid #FFE4EF', marginBottom: 28 }}>
-            {['deskripsi', 'ulasan'].map(tab => (
-              <button key={tab}
+        <section className="overflow-hidden rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
+          <div className="grid gap-8 lg:grid-cols-[1fr_1.02fr]">
+            <div>
+              <div className="relative overflow-hidden rounded-[1.75rem] border border-surface-200 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.98),_rgba(252,248,247,0.94)_52%,_rgba(243,236,234,0.88))] p-6">
+                <button
+                  type="button"
+                  className="absolute right-5 top-5 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white/85 text-brand-600 shadow-[0_12px_24px_rgba(43,37,39,0.08)] backdrop-blur"
+                >
+                  <Heart size={18} />
+                </button>
+
+                <div className="absolute left-6 top-6 z-10 flex gap-2">
+                  <span className="inline-flex items-center rounded-full bg-brand-500 px-3 py-1 text-xs font-semibold text-white">
+                    {produk.brand?.nama_brand || 'Glossy'}
+                  </span>
+                  {selectedShade && hasShadeOptions && (
+                    <span className="inline-flex items-center rounded-full border border-brand-200 bg-white/90 px-3 py-1 text-xs font-semibold text-brand-600">
+                      {selectedShade.nama_shade}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex aspect-square items-center justify-center">
+                  <img
+                    key={imageSrc}
+                    src={imageSrc}
+                    alt={selectedShade?.nama_shade || produk.nama_produk}
+                    className="h-full w-full object-contain"
+                    onError={handleImageError}
+                  />
+                </div>
+              </div>
+
+              {thumbnailImages.length > 1 && (
+                <div className="mt-4 grid grid-cols-4 gap-3">
+                  {thumbnailImages.map((image, index) => (
+                    <button
+                      key={`${image}-${index}`}
+                      type="button"
+                      onClick={() => setImageIndex(index)}
+                      className={`overflow-hidden rounded-[1.2rem] border p-3 transition ${
+                        safeImageIndex === index
+                          ? 'border-brand-200 bg-brand-50 shadow-[0_12px_24px_rgba(180,84,108,0.12)]'
+                          : 'border-surface-200 bg-white hover:border-brand-200'
+                      }`}
+                    >
+                      <div className="aspect-square">
+                        <img
+                          src={image}
+                          alt={`${produk.nama_produk} ${index + 1}`}
+                          className="h-full w-full object-contain"
+                          onError={(event) => {
+                            event.currentTarget.src = FALLBACK_PRODUCT_IMAGE
+                          }}
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.22em] text-brand-600">
+                    Lagi Banyak Dicari
+                  </span>
+                  <span className="inline-flex rounded-full border border-surface-200 bg-white px-3 py-1 text-[11px] font-semibold text-ink-700">
+                    {produk.kategori?.nama_kategori || 'Kosmetik'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-2 rounded-full border border-surface-200 bg-white px-4 py-2 text-sm font-semibold text-brand-600 transition hover:bg-surface-50"
+                >
+                  <Share2 size={16} />
+                  Bagikan Produk
+                </button>
+              </div>
+
+              <h1 className="heading-display max-w-3xl sm:text-[2.75rem]">
+                {produk.nama_produk}
+              </h1>
+
+              <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1 text-amber-400">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Star
+                        key={star}
+                        size={16}
+                        fill={star <= Math.round(avgRating) ? 'currentColor' : 'none'}
+                      />
+                    ))}
+                  </div>
+                  <span className="font-semibold text-ink-900">{avgRating ? avgRating.toFixed(1) : 'Baru'}</span>
+                </div>
+                <span className="text-ink-500">{ratingCount} ulasan</span>
+                <span className="text-ink-500">Stok {displayStock}</span>
+              </div>
+
+              <div className="mt-6 rounded-[1.75rem] border border-surface-200 bg-[linear-gradient(135deg,rgba(248,242,243,0.95),rgba(255,255,255,0.98))] p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">
+                  Harga terpilih
+                </p>
+                <div className="mt-3 flex flex-wrap items-end gap-3">
+                  <p className="price-display text-4xl">
+                    {formatRp(displayPrice)}
+                  </p>
+                  {selectedShade && hasShadeOptions && (
+                    <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink-700">
+                      Shade {selectedShade.nama_shade}
+                    </span>
+                  )}
+                  {!hasAnyShade && (
+                    <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink-700">
+                      Tanpa pilihan shade
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                {PRODUCT_BENEFITS.map((benefit) => {
+                  const Icon = benefit.icon
+
+                  return (
+                    <div
+                      key={benefit.title}
+                      className="rounded-[1.35rem] border border-surface-200 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(252,248,247,0.92))] p-4"
+                    >
+                      <div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-full ${benefit.accent}`}>
+                        <Icon size={18} />
+                      </div>
+                      <p className="text-sm font-bold text-ink-900">{benefit.title}</p>
+                      <p className="mt-1 text-xs leading-6 text-ink-600">{benefit.description}</p>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="mt-6 rounded-[1.6rem] border border-surface-200 bg-white p-5 shadow-soft">
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-ink-900">
+                      {hasShadeOptions ? 'Pilih Shade' : 'Pilihan Produk'}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-500">
+                      {hasShadeOptions
+                        ? `${shades.length} shade siap dipilih`
+                        : hasAnyShade
+                          ? 'Produk ini punya 1 shade default dan langsung siap dibeli.'
+                          : 'Produk ini dijual tanpa pilihan shade tambahan.'}
+                    </p>
+                  </div>
+
+                  {selectedShade && hasShadeOptions && (
+                    <div className="rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-600">
+                      Dipilih: {selectedShade.nama_shade}
+                    </div>
+                  )}
+                </div>
+
+                {hasShadeOptions ? (
+                  <div className="flex flex-wrap gap-2.5">
+                    {shades.map((shade) => {
+                      const active = shade.id_shade === selectedShade?.id_shade
+
+                      return (
+                        <button
+                          key={shade.id_shade}
+                          type="button"
+                          onClick={() => setSelectedShadeId(shade.id_shade)}
+                          className={`rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${
+                            active
+                              ? 'border-brand-200 bg-brand-50 text-brand-600 shadow-[0_12px_24px_rgba(180,84,108,0.14)]'
+                              : 'border-surface-200 bg-white text-ink-800 hover:border-brand-200 hover:bg-surface-50/70'
+                          }`}
+                        >
+                          {shade.nama_shade}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="body-muted rounded-[1.25rem] border border-dashed border-brand-200 bg-brand-50/60 px-4 py-4">
+                    {hasAnyShade
+                      ? `Shade ${selectedShade?.nama_shade || 'default'} langsung dipakai sebagai pilihan utama. Stok dan harga di atas sudah jadi acuan final.`
+                      : 'Produk ini langsung bisa dibeli tanpa memilih shade. Stok dan harga di atas sudah jadi acuan final.'}
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 rounded-[1.6rem] border border-surface-200 bg-white p-5 shadow-soft">
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <p className="mb-2 text-sm font-bold text-ink-900">Atur jumlah</p>
+                    <div className="inline-flex items-center overflow-hidden rounded-full border border-surface-200 bg-surface-50/70 shadow-inner">
+                      <button
+                        type="button"
+                        onClick={() => setQty((value) => Math.max(1, value - 1))}
+                        disabled={!isAvailable}
+                        className="flex h-11 w-11 items-center justify-center text-brand-600 transition hover:bg-surface-100"
+                      >
+                        <Minus size={16} />
+                      </button>
+                      <span className="w-14 text-center text-base font-bold text-ink-900">{qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setQty((value) => Math.min(displayStock, value + 1))}
+                        disabled={!isAvailable}
+                        className="flex h-11 w-11 items-center justify-center text-brand-600 transition hover:bg-surface-100"
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid flex-1 gap-3 sm:grid-cols-[0.9fr_1.1fr]">
+                    <button
+                      type="button"
+                      onClick={handleAddCart}
+                      disabled={!isAvailable}
+                      className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-bold transition ${
+                        !isAvailable
+                          ? 'cursor-not-allowed bg-surface-100 text-ink-500'
+                          : 'border border-brand-200 bg-brand-50 text-brand-600 hover:border-brand-300 hover:bg-brand-100'
+                      }`}
+                    >
+                      <ShoppingCart size={16} />
+                      Masukin ke Keranjang
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleBuyNow}
+                      disabled={!isAvailable}
+                      className={`inline-flex items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-bold transition ${
+                        !isAvailable
+                          ? 'cursor-not-allowed bg-surface-200 text-white'
+                          : 'bg-brand-500 text-white shadow-[0_16px_30px_rgba(180,84,108,0.24)] hover:-translate-y-0.5 hover:bg-brand-600'
+                      }`}
+                    >
+                      Checkout Sekarang
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 grid gap-3 rounded-[1.6rem] border border-surface-200 bg-[linear-gradient(180deg,rgba(255,255,255,0.95),rgba(252,248,247,0.92))] p-5 sm:grid-cols-2">
+                <div className="rounded-[1.1rem] border border-white/70 bg-white/80 p-4">
+                  <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.24em] text-ink-500">
+                    Kategori
+                  </p>
+                  <p className="text-sm font-semibold text-ink-900">
+                    {produk.kategori?.nama_kategori || 'Tanpa kategori'}
+                  </p>
+                </div>
+                <div className="rounded-[1.1rem] border border-white/70 bg-white/80 p-4">
+                  <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.24em] text-ink-500">
+                    Brand
+                  </p>
+                  <p className="text-sm font-semibold text-ink-900">
+                    {produk.brand?.nama_brand || 'Tanpa brand'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="mt-8 overflow-hidden rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
+          <div className="mb-6 flex flex-wrap gap-3 border-b border-surface-200 pb-4">
+            {['deskripsi', 'informasi'].map((tab) => (
+              <button
+                key={tab}
+                type="button"
                 onClick={() => setActiveTab(tab)}
-                style={{
-                  padding: '12px 28px', border: 'none', background: 'none', cursor: 'pointer',
-                  fontSize: 14, fontWeight: 700, textTransform: 'capitalize',
-                  color: activeTab === tab ? '#E91E8C' : '#8B7B8B',
-                  borderBottom: activeTab === tab ? '2px solid #E91E8C' : '2px solid transparent',
-                  marginBottom: -2, transition: 'color 0.15s',
-                }}
+                className={`rounded-full px-5 py-2.5 text-sm font-bold capitalize transition ${
+                  activeTab === tab
+                    ? 'bg-brand-500 text-white shadow-[0_12px_24px_rgba(180,84,108,0.2)]'
+                    : 'bg-surface-50 text-ink-500 hover:bg-surface-100'
+                }`}
               >
-                {tab === 'ulasan' ? `Ulasan (${ratingCount})` : 'Deskripsi'}
+                {tab}
               </button>
             ))}
           </div>
 
           {activeTab === 'deskripsi' ? (
-            <p style={{ fontSize: 14, color: '#2D1B35', lineHeight: 1.8, whiteSpace: 'pre-line' }}>
-              {produk?.deskripsi || 'Belum ada deskripsi produk.'}
-            </p>
+            <div className="max-w-4xl">
+              <p className="text-[15px] leading-8 text-ink-700">
+                {produk.deskripsi || 'Deskripsi produk belum ditambahkan.'}
+              </p>
+            </div>
           ) : (
-            <div>
-              {/* Rating summary */}
-              <div style={{ display: 'flex', gap: 32, marginBottom: 32, padding: '24px', background: '#FFF8FB', borderRadius: 14 }}>
-                <div style={{ textAlign: 'center' }}>
-                  <p style={{ fontFamily: "'Playfair Display', serif", fontSize: 52, fontWeight: 700, color: '#E91E8C', lineHeight: 1 }}>
-                    {avgRating.toFixed(1)}
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { label: 'Kategori', value: produk.kategori?.nama_kategori || 'Tanpa kategori' },
+                { label: 'Brand', value: produk.brand?.nama_brand || 'Tanpa brand' },
+                {
+                  label: 'Pilihan shade',
+                  value: hasShadeOptions ? `${shades.length} opsi` : hasAnyShade ? '1 shade default' : 'Tidak ada',
+                },
+                { label: 'Stok aktif', value: `${displayStock}` },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-[1.25rem] border border-surface-200 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(252,248,247,0.92))] p-5"
+                >
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.24em] text-ink-500">
+                    {item.label}
                   </p>
-                  <div style={{ display: 'flex', gap: 3, justifyContent: 'center', margin: '8px 0' }}>
-                    {[1,2,3,4,5].map(i => (
-                      <Star key={i} size={16}
-                        fill={i <= Math.round(avgRating) ? '#FFC107' : 'none'}
-                        color={i <= Math.round(avgRating) ? '#FFC107' : '#DDD'}
-                      />
-                    ))}
-                  </div>
-                  <p style={{ fontSize: 12, color: '#8B7B8B' }}>{ratingCount} ulasan</p>
+                  <p className="text-base font-bold text-ink-900">{item.value}</p>
                 </div>
-                <div style={{ flex: 1 }}>
-                  {[5,4,3,2,1].map(r => {
-                    const count  = ulasan.filter(u => u.rating === r).length
-                    const pct    = ratingCount ? Math.round((count / ratingCount) * 100) : 0
-                    return (
-                      <div key={r} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                        <span style={{ fontSize: 12, color: '#2D1B35', width: 12 }}>{r}</span>
-                        <span style={{ color: '#FFC107', fontSize: 13 }}>★</span>
-                        <div style={{ flex: 1, height: 8, background: '#FFE4EF', borderRadius: 99, overflow: 'hidden' }}>
-                          <div style={{ width: `${pct}%`, height: '100%', background: '#FF6B9D', borderRadius: 99 }} />
-                        </div>
-                        <span style={{ fontSize: 11, color: '#8B7B8B', width: 30 }}>{pct}%</span>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Review list */}
-              {ulasan.length === 0 ? (
-                <p style={{ textAlign: 'center', color: '#8B7B8B', padding: '32px 0', fontSize: 14 }}>
-                  Belum ada ulasan. Jadilah yang pertama! ✨
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                  {ulasan.map(u => (
-                    <div key={u.id_ulasan} style={{
-                      padding: '18px 0', borderBottom: '1px solid #FFF0F5',
-                    }}>
-                      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                        <div style={{
-                          width: 38, height: 38, borderRadius: '50%', flexShrink: 0,
-                          background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          color: 'white', fontWeight: 700, fontSize: 16,
-                        }}>
-                          {u.pengguna?.nama?.[0]?.toUpperCase() || '?'}
-                        </div>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                            <p style={{ fontSize: 13, fontWeight: 600, color: '#2D1B35' }}>{u.pengguna?.nama || 'Anonim'}</p>
-                            <div style={{ display: 'flex', gap: 2 }}>
-                              {[1,2,3,4,5].map(i => (
-                                <span key={i} style={{ color: i <= u.rating ? '#FFC107' : '#DDD', fontSize: 12 }}>★</span>
-                              ))}
-                            </div>
-                          </div>
-                          <p style={{ fontSize: 13, color: '#4A3A4A', lineHeight: 1.6 }}>{u.komentar}</p>
-                          <p style={{ fontSize: 11, color: '#8B7B8B', marginTop: 6 }}>
-                            {new Date(u.CreatedDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* ── PRODUK SERUPA ──────────────────────────────────── */}
-        {serupa.length > 0 && (
-          <div style={{
-            background: 'white', borderRadius: 20, padding: 32,
-            boxShadow: '0 4px 24px rgba(233,30,140,0.07)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-              <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, color: '#2D1B35' }}>
-                Produk Serupa
-              </h2>
-              <Link to={`/katalog?kategori=${produk?.kategori?.slug}`}
-                style={{ color: '#E91E8C', fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}
-              >
-                Lihat Semua <ChevronRight size={14} />
-              </Link>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 18 }}>
-              {serupa.slice(0, 6).map(p => (
-                <ProductCard key={p.id_produk} produk={p} />
               ))}
             </div>
-          </div>
+          )}
+        </section>
+
+        {serupa.length > 0 && (
+          <section className="mt-8 overflow-hidden rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="eyebrow mb-3">Pilihan Serupa</p>
+                <h2 className="heading-section text-[1.7rem]">Produk lain yang worth dicoba</h2>
+              </div>
+
+              <Link
+                to={`/katalog?kategori=${produk.kategori?.slug || ''}`}
+                className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-600 transition hover:bg-brand-100"
+              >
+                Lihat Kategori
+                <ChevronRight size={15} />
+              </Link>
+            </div>
+
+            <ProductGrid products={serupa} className="xl:grid-cols-4 2xl:grid-cols-4" />
+          </section>
         )}
 
+        {ulasan.length > 0 && (
+          <section className="mt-8 overflow-hidden rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
+            <div className="mb-6 flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-100 text-brand-600">
+                <Sparkles size={18} />
+              </div>
+              <div>
+                <p className="eyebrow">Ulasan</p>
+                <h2 className="heading-section mt-3 text-[1.7rem]">Review singkat dari pembeli</h2>
+              </div>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              {ulasan.slice(0, 2).map((review, index) => (
+                <div
+                  key={review.id || index}
+                  className="rounded-[1.5rem] border border-surface-200 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(252,248,247,0.92))] p-5"
+                >
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <p className="text-sm font-bold text-ink-900">
+                      {review.user?.name || review.pengguna?.nama || 'Glossy Customer'}
+                    </p>
+                    <div className="flex items-center gap-1 text-amber-400">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          size={14}
+                          fill={star <= Number(review.rating || 5) ? 'currentColor' : 'none'}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="body-muted">
+                    {review.comment || review.komentar || 'Produknya nyaman dipakai dan tampilannya sesuai ekspektasi.'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   )

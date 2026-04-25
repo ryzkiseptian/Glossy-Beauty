@@ -1,428 +1,362 @@
-import { useState, useEffect, useRef } from "react";
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Swiper, SwiperSlide } from 'swiper/react'
+import { Autoplay, Pagination } from 'swiper/modules'
+import { ArrowRight, Gem, ShieldCheck, Sparkles, Truck, WandSparkles } from 'lucide-react'
+import 'swiper/css'
+import 'swiper/css/pagination'
+import { getProduk, getProdukBaru, getProdukUnggulan } from '../services/produk'
+import ProductGrid from '../components/product/ProductGrid'
+import Button from '../components/ui/Button'
+import PageContainer from '../components/ui/PageContainer'
+import SectionHeading from '../components/ui/SectionHeading'
+import Badge from '../components/ui/Badge'
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-const banners = [
+const HERO_BANNERS = [
   {
-    id: 1,
-    title: "Beauty Sale",
-    subtitle: "Up to 70% OFF",
-    cta: "Shop Now",
-    bg: "linear-gradient(135deg, #fce4ec 0%, #f8bbd0 40%, #f48fb1 100%)",
-    accent: "#e91e63",
-    img: "https://placehold.co/320x180/f8bbd0/e91e63?text=Beauty+Sale",
+    eyebrow: 'Favorit mingguan yang lagi dicari',
+    title: 'Glow yang rapi, bikin pede tanpa ribet.',
+    description: 'Kurasi makeup harian yang udah dipilihin biar kamu bisa tampil fresh, polished, dan siap jalan dalam beberapa menit.',
+    primaryLabel: 'Shop Glow Picks',
+    primaryTo: '/katalog',
+    secondaryLabel: 'Lihat yang Baru Masuk',
+    secondaryTo: '/katalog?sort=terbaru',
+    gradient: 'from-[#f1e4e7] via-[#fbf7f6] to-[#fcf8f7]',
+    accent: 'from-[#cf9aa8] to-[#b4546c]',
+    floating: 'Sering Cepat Habis',
+    backgroundImage: '/images/Hero/glow-hero.jpg',
+    backgroundPosition: 'center center',
+    backgroundSize: 'cover',
   },
   {
-    id: 2,
-    title: "New Arrivals",
-    subtitle: "Fresh Looks for You",
-    cta: "Explore",
-    bg: "linear-gradient(135deg, #fce4ec 0%, #ffe0b2 40%, #ffcc80 100%)",
-    accent: "#ff6f00",
-    img: "https://placehold.co/320x180/ffe0b2/ff6f00?text=New+Arrivals",
+    eyebrow: 'Shade match yang gampang',
+    title: 'Base makeup yang nyatu dan bikin look langsung jadi.',
+    description: 'Cushion dan foundation yang gampang dicocokkan, finish-nya nyaman, dan bikin kamu nggak buang waktu buat trial yang zonk.',
+    primaryLabel: 'Cari Shade yang Cocok',
+    primaryTo: '/katalog?kategori=cushion',
+    secondaryLabel: 'Lihat Base Favorit',
+    secondaryTo: '/katalog?kategori=foundation',
+    gradient: 'from-[#eee4e1] via-[#fbf7f5] to-[#fcf8f7]',
+    accent: 'from-[#c7a5ad] to-[#b4546c]',
+    floating: 'Favorit Buat Daily Base',
+    backgroundImage: '/images/Hero/foundation-hero.jpg',
+    backgroundPosition: '60% center',
+    backgroundSize: '112%',
   },
   {
-    id: 3,
-    title: "Skincare Week",
-    subtitle: "Glow Up Season",
-    cta: "Discover",
-    bg: "linear-gradient(135deg, #f3e5f5 0%, #e1bee7 40%, #ce93d8 100%)",
-    accent: "#8e24aa",
-    img: "https://placehold.co/320x180/e1bee7/8e24aa?text=Skincare+Week",
+    eyebrow: 'Final touch yang lagi ramai',
+    title: 'Finishing yang bikin makeup stay on dan tetap on point.',
+    description: 'Lip picks dan setting spray yang sering dipilih buat hasil akhir fresh, tahan lebih lama, dan siap diajak seharian.',
+    primaryLabel: 'Pilih Final Touch',
+    primaryTo: '/katalog?kategori=lip',
+    secondaryLabel: 'Cek yang Lagi Laku',
+    secondaryTo: '/katalog?kategori=setting-spray',
+    gradient: 'from-[#f2e7e6] via-[#faf6f4] to-[#fcf8f7]',
+    accent: 'from-[#c28c98] to-[#b4546c]',
+    floating: 'Fresh Finish Fav',
+    backgroundImage: '/images/Hero/setting-spray-hero.jpg',
+    backgroundPosition: 'center center',
   },
-];
+]
 
-const categories = [
-  { id: 1, name: "Makeup",    icon: "💄", color: "#fce4ec" },
-  { id: 2, name: "Skincare",  icon: "✨", color: "#e8f5e9" },
-  { id: 3, name: "Fragrance", icon: "🌸", color: "#e3f2fd" },
-  { id: 4, name: "Body Care", icon: "🧴", color: "#fff8e1" },
-  { id: 5, name: "Hair Care", icon: "💫", color: "#f3e5f5" },
-];
+const TRUST_POINTS = [
+  {
+    icon: ShieldCheck,
+    title: 'Original, no drama',
+    description: 'Produk dari brand yang sudah kamu kenal dan aman dipakai sehari-hari.',
+  },
+  {
+    icon: Truck,
+    title: 'Packing aman, kirim gercep',
+    description: 'Dikemas rapi biar produk sampai dengan kondisi oke dan siap dipakai.',
+  },
+  {
+    icon: WandSparkles,
+    title: 'Kurasi yang gampang dipilih',
+    description: 'Pilihan dibuat ringkas supaya kamu nggak kelamaan bingung saat cari yang cocok.',
+  },
+]
 
-const brands = ["Maybelline", "Wardah", "Emina", "MS Glow", "Hanasui", "Pixy", "Purbasari", "L'Oreal"];
-
-const flashSaleProducts = [
-  {
-    id: 1, name: "Lux Matte Lipstick",
-    price: 129000, originalPrice: 334000, discount: 50,
-    rating: 4.8, reviews: 1200, badge: "Best",
-    img: "https://placehold.co/160x160/fce4ec/e91e63?text=Lipstick",
-  },
-  {
-    id: 2, name: "Hydrating Facial Mist",
-    price: 61000, originalPrice: 169000, discount: 40,
-    rating: 4.5, reviews: 890, badge: "Hot",
-    img: "https://placehold.co/160x160/e3f2fd/1565c0?text=Mist",
-  },
-  {
-    id: 3, name: "Velvet Glow Serum",
-    price: 165000, originalPrice: 334000, discount: 35,
-    rating: 4.9, reviews: 2100, badge: "New",
-    img: "https://placehold.co/160x160/f3e5f5/6a1b9a?text=Serum",
-  },
-  {
-    id: 4, name: "Rose Blush Palette",
-    price: 89000, originalPrice: 220000, discount: 45,
-    rating: 4.6, reviews: 670, badge: "",
-    img: "https://placehold.co/160x160/fce4ec/ad1457?text=Blush",
-  },
-];
-
-const featuredProducts = [
-  {
-    id: 5, name: "Lux Matte Lipstick",
-    price: 129000, originalPrice: 334000, discount: 26, secondDiscount: 70,
-    rating: 4.8, reviews: 1200, badge: "", category: "Makeup",
-    img: "https://placehold.co/200x200/fce4ec/e91e63?text=Lipstick",
-  },
-  {
-    id: 6, name: "Velvet Glow Serum",
-    price: 165000, originalPrice: 334000, discount: 25, secondDiscount: 69,
-    rating: 4.9, reviews: 2100, badge: "", category: "Skincare",
-    img: "https://placehold.co/200x200/f3e5f5/6a1b9a?text=Serum",
-  },
-  {
-    id: 7, name: "Glow Primer",
-    price: 75000, originalPrice: 180000, discount: 30, secondDiscount: 58,
-    rating: 4.7, reviews: 540, badge: "New", category: "Makeup",
-    img: "https://placehold.co/200x200/fff8e1/e65100?text=Primer",
-  },
-  {
-    id: 8, name: "Hydra Toner",
-    price: 95000, originalPrice: 210000, discount: 28, secondDiscount: 55,
-    rating: 4.5, reviews: 820, badge: "Hot", category: "Skincare",
-    img: "https://placehold.co/200x200/e8f5e9/2e7d32?text=Toner",
-  },
-];
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-const fmt = (n) => "Rp " + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
-const Stars = ({ rating }) => {
-  const full = Math.floor(rating);
-  const half = rating % 1 >= 0.5;
-  return (
-    <span style={{ color: "#f59e0b", fontSize: 11, letterSpacing: 1 }}>
-      {"★".repeat(full)}
-      {half ? "½" : ""}
-      {"☆".repeat(5 - full - (half ? 1 : 0))}
-    </span>
-  );
-};
-
-// ─── Flash Sale Timer ─────────────────────────────────────────────────────────
-function FlashTimer({ endMs }) {
-  const [left, setLeft] = useState(endMs);
-  useEffect(() => {
-    const t = setInterval(() => setLeft((l) => Math.max(0, l - 1000)), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const h = String(Math.floor(left / 3600000)).padStart(2, "0");
-  const m = String(Math.floor((left % 3600000) / 60000)).padStart(2, "0");
-  const s = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
-  return (
-    <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-      {[h, m, s].map((v, i) => (
-        <span key={i} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          <span style={{
-            background: "#e91e63", color: "#fff", borderRadius: 6,
-            padding: "2px 7px", fontFamily: "'Courier New', monospace",
-            fontWeight: 700, fontSize: 13, minWidth: 28, textAlign: "center",
-          }}>
-            {v}
-          </span>
-          {i < 2 && <span style={{ color: "#e91e63", fontWeight: 700, fontSize: 14 }}>:</span>}
-        </span>
-      ))}
-    </div>
-  );
+function SkeletonBlock({ className = '' }) {
+  return <div className={`skeleton rounded-[1.75rem] ${className}`.trim()} />
 }
 
-// ─── Product Card ─────────────────────────────────────────────────────────────
-function ProductCard({ p, size = "normal" }) {
-  const [wish, setWish] = useState(false);
-  const isSmall = size === "small";
-  return (
-    <div
-      style={{
-        background: "#fff", borderRadius: 14, overflow: "hidden",
-        boxShadow: "0 2px 12px rgba(233,30,99,0.07)",
-        position: "relative", transition: "transform 0.2s, box-shadow 0.2s",
-        cursor: "pointer",
-        flex: isSmall ? "0 0 155px" : "1 1 0",
-        minWidth: isSmall ? 155 : 0,
-      }}
-      onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 8px 24px rgba(233,30,99,0.15)"; }}
-      onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "0 2px 12px rgba(233,30,99,0.07)"; }}
-    >
-      <div style={{ position: "absolute", top: 8, left: 8, zIndex: 2, display: "flex", flexDirection: "column", gap: 4 }}>
-        {p.secondDiscount && (
-          <span style={{ background: "#e91e63", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 5, padding: "2px 6px" }}>
-            {p.secondDiscount}%
-          </span>
-        )}
-        <span style={{ background: "#ff6b35", color: "#fff", fontSize: 10, fontWeight: 700, borderRadius: 5, padding: "2px 6px" }}>
-          {p.discount}%
-        </span>
-      </div>
-
-      {p.badge && (
-        <div style={{ position: "absolute", top: 8, right: 36, zIndex: 2 }}>
-          <span style={{
-            background: p.badge === "New" ? "#4caf50" : p.badge === "Hot" ? "#ff5722" : "#ff9800",
-            color: "#fff", fontSize: 9, fontWeight: 700, borderRadius: 4, padding: "2px 5px",
-          }}>
-            {p.badge}
-          </span>
-        </div>
-      )}
-
-      <button
-        onClick={(e) => { e.stopPropagation(); setWish((w) => !w); }}
-        style={{
-          position: "absolute", top: 8, right: 8, zIndex: 2,
-          background: wish ? "#fce4ec" : "rgba(255,255,255,0.9)",
-          border: "none", borderRadius: "50%", width: 26, height: 26,
-          cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: 13, color: wish ? "#e91e63" : "#ccc",
-          boxShadow: "0 1px 4px rgba(0,0,0,0.1)",
-        }}
-      >
-        {wish ? "♥" : "♡"}
-      </button>
-
-      <img src={p.img} alt={p.name} style={{ width: "100%", height: isSmall ? 130 : 150, objectFit: "cover", display: "block" }} />
-
-      <div style={{ padding: "10px 10px 12px" }}>
-        <p style={{ fontSize: 12, fontWeight: 600, color: "#333", margin: "0 0 4px", lineHeight: 1.3 }}>{p.name}</p>
-        <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 5 }}>
-          <Stars rating={p.rating} />
-          <span style={{ fontSize: 10, color: "#999" }}>({p.reviews?.toLocaleString()})</span>
-        </div>
-        <div style={{ marginBottom: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: "#e91e63" }}>{fmt(p.price)}</span>
-          <span style={{ fontSize: 10, color: "#bbb", textDecoration: "line-through", marginLeft: 5 }}>
-            {fmt(p.originalPrice)}
-          </span>
-        </div>
-        <button
-          style={{
-            width: "100%", padding: "6px 0",
-            background: "linear-gradient(90deg, #e91e63, #f06292)",
-            color: "#fff", border: "none", borderRadius: 8,
-            fontSize: 11, fontWeight: 700, cursor: "pointer", transition: "opacity 0.2s",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.85")}
-          onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
-        >
-          Add to Cart
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ─── Banner Carousel ──────────────────────────────────────────────────────────
-function BannerCarousel() {
-  const [active, setActive] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setActive((a) => (a + 1) % banners.length), 4000);
-    return () => clearInterval(t);
-  }, []);
-  const b = banners[active];
-  return (
-    <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", marginBottom: 20 }}>
-      <div style={{
-        background: b.bg, padding: "28px 24px", minHeight: 160,
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        transition: "background 0.5s",
-      }}>
-        <div>
-          <div style={{
-            fontSize: 11, fontWeight: 600, color: b.accent,
-            background: "rgba(255,255,255,0.6)", borderRadius: 20,
-            padding: "3px 10px", display: "inline-block", marginBottom: 8,
-          }}>
-            ✦ Limited Offer
-          </div>
-          <h2 style={{ fontSize: 28, fontWeight: 900, color: b.accent, margin: "0 0 4px", fontFamily: "'Georgia', serif", lineHeight: 1.1 }}>
-            {b.title}
-          </h2>
-          <p style={{ fontSize: 15, color: "#555", margin: "0 0 16px" }}>{b.subtitle}</p>
-          <button style={{
-            background: b.accent, color: "#fff", border: "none",
-            borderRadius: 24, padding: "9px 22px", fontSize: 13,
-            fontWeight: 700, cursor: "pointer",
-            boxShadow: `0 4px 14px ${b.accent}55`,
-          }}>
-            {b.cta} →
-          </button>
-        </div>
-        <img src={b.img} alt={b.title} style={{ width: 140, borderRadius: 12, boxShadow: "0 8px 24px rgba(0,0,0,0.12)" }} />
-      </div>
-      <div style={{ position: "absolute", bottom: 10, left: "50%", transform: "translateX(-50%)", display: "flex", gap: 6 }}>
-        {banners.map((_, i) => (
-          <button key={i} onClick={() => setActive(i)} style={{
-            width: i === active ? 20 : 6, height: 6, borderRadius: 3,
-            background: i === active ? "#e91e63" : "rgba(255,255,255,0.6)",
-            border: "none", cursor: "pointer", transition: "width 0.3s", padding: 0,
-          }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── Main HomePage ────────────────────────────────────────────────────────────
 export default function HomePage() {
-  const flashScrollRef = useRef(null);
+  const { data: featuredProducts = [], isLoading: isFeaturedLoading } = useQuery({
+    queryKey: ['produk-unggulan'],
+    queryFn: getProdukUnggulan,
+    staleTime: 1000 * 60 * 5,
+  })
 
-  const scrollFlash = (dir) => {
-    if (flashScrollRef.current) {
-      flashScrollRef.current.scrollBy({ left: dir * 170, behavior: "smooth" });
-    }
-  };
+  const { data: newestProducts = [], isLoading: isNewestLoading } = useQuery({
+    queryKey: ['produk-baru'],
+    queryFn: getProdukBaru,
+    staleTime: 1000 * 60 * 5,
+  })
+
+  const { data: favoriteCollection, isLoading: isFavoriteLoading } = useQuery({
+    queryKey: ['koleksi-favorit'],
+    queryFn: () => getProduk({ sort: 'termahal', page: 1, per_page: 8 }),
+    staleTime: 1000 * 60 * 5,
+  })
+
+  const favoriteProducts = favoriteCollection?.data || []
 
   return (
-    <div style={{ background: "#fff9fb", minHeight: "100vh", fontFamily: "'Nunito', 'Segoe UI', sans-serif" }}>
-      <main style={{ maxWidth: 1100, margin: "0 auto", padding: "20px 20px 40px" }}>
+    <div className="min-h-screen bg-[linear-gradient(180deg,#fcf8f7_0%,#fffdfc_32%,#f3ecea_100%)] pb-16">
+      <PageContainer className="pt-6">
+        <section className="min-h-[30rem] overflow-hidden rounded-[2rem] border border-surface-200 shadow-card sm:min-h-[32rem] lg:min-h-[34rem]">
+          <Swiper
+            modules={[Autoplay, Pagination]}
+            autoplay={{ delay: 5000, disableOnInteraction: false }}
+            pagination={{ clickable: true }}
+            loop
+            className="h-full min-h-[inherit] overflow-hidden rounded-[inherit] bg-[linear-gradient(180deg,rgba(252,248,247,0.94)_0%,rgba(243,236,234,0.82)_100%)] [&_.swiper-pagination]:!bottom-4 [&_.swiper-pagination-bullet]:!h-2 [&_.swiper-pagination-bullet]:!w-2 [&_.swiper-pagination-bullet]:!bg-brand-200/80 [&_.swiper-pagination-bullet-active]:!w-6 [&_.swiper-pagination-bullet-active]:!rounded-full [&_.swiper-pagination-bullet-active]:!bg-brand-500 [&_.swiper-slide]:!h-auto [&_.swiper-slide]:min-h-[inherit] [&_.swiper-wrapper]:h-full"
+          >
+            {HERO_BANNERS.map((banner) => (
+              <SwiperSlide key={banner.title} className="h-full min-h-[inherit]">
+                <div className={`relative h-full min-h-[inherit] overflow-hidden bg-gradient-to-br ${banner.gradient}`}>
+                  <div
+                    className="absolute inset-0 scale-[1.02] bg-cover bg-no-repeat opacity-100"
+                    style={{
+                      backgroundImage: `url(${banner.backgroundImage})`,
+                      backgroundPosition: banner.backgroundPosition || 'center',
+                      backgroundSize: banner.backgroundSize || 'cover',
+                      filter: 'saturate(1.1) contrast(1.06)',
+                    }}
+                  />
+                  <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(252,248,247,0.58)_0%,rgba(252,248,247,0.2)_42%,rgba(43,37,39,0.18)_100%)] lg:hidden" />
+                  <div className="absolute inset-0 hidden lg:block bg-[linear-gradient(90deg,rgba(252,248,247,0.76)_0%,rgba(252,248,247,0.4)_28%,rgba(252,248,247,0.08)_56%,rgba(43,37,39,0.08)_100%)]" />
+                  <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(45,27,53,0.08)_0%,transparent_34%,rgba(255,255,255,0.06)_100%)]" />
 
-        {/* Banner Carousel */}
-        <BannerCarousel />
+                  <div className="grid min-h-[inherit] h-full content-start gap-10 px-6 pb-20 pt-10 sm:px-8 lg:grid-cols-1 lg:px-12 lg:pb-24 lg:pt-14">
+                    <div className="relative z-10 max-w-3xl p-5 sm:p-6 lg:max-w-[43rem] lg:px-2 lg:py-4">
+                      <div className="pointer-events-none absolute inset-x-0 top-2 h-[76%] rounded-[2.5rem] bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.18),rgba(255,255,255,0.06)_40%,transparent_78%)] blur-2xl lg:-left-6 lg:right-20 lg:top-0 lg:h-[72%]" />
+                      <Badge variant="primary" className="mb-5 bg-white/94 shadow-[0_10px_24px_rgba(255,255,255,0.16)]">
+                        {banner.eyebrow}
+                      </Badge>
+                      <h1 className="heading-hero relative max-w-3xl text-balance drop-shadow-[0_10px_20px_rgba(255,255,255,0.12)]">
+                        {banner.title}
+                      </h1>
+                      <p className="body-copy relative mt-5 max-w-xl">
+                        {banner.description}
+                      </p>
 
-        {/* Category Pills */}
-        <section style={{ marginBottom: 28 }}>
-          <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 4 }}>
-            {categories.map((c) => (
-              <button key={c.id} style={{
-                flexShrink: 0, display: "flex", flexDirection: "column", alignItems: "center",
-                gap: 6, padding: "12px 18px", background: c.color,
-                border: "1.5px solid transparent", borderRadius: 14, cursor: "pointer",
-                transition: "border-color 0.2s, transform 0.2s", minWidth: 80,
-              }}
-                onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#e91e63"; e.currentTarget.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.borderColor = "transparent"; e.currentTarget.style.transform = "translateY(0)"; }}
-              >
-                <span style={{ fontSize: 24 }}>{c.icon}</span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: "#444" }}>{c.name}</span>
-              </button>
+                      <div className="relative mt-8 flex flex-wrap gap-3">
+                        <Button
+                          as={Link}
+                          to={banner.primaryTo}
+                          size="lg"
+                          iconRight={<ArrowRight size={16} />}
+                          className="shadow-[0_20px_40px_rgba(180,84,108,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.03]"
+                        >
+                          {banner.primaryLabel}
+                        </Button>
+                        <Button
+                          as={Link}
+                          to={banner.secondaryTo}
+                          variant="secondary"
+                          size="lg"
+                          className="border-white/60 bg-white/86 shadow-[0_16px_30px_rgba(255,255,255,0.18)] hover:border-white/80 hover:bg-white"
+                        >
+                          {banner.secondaryLabel}
+                        </Button>
+                      </div>
+
+                      <div className="relative mt-8 flex flex-wrap gap-3">
+                        <Badge variant="neutral" className="bg-white/88 backdrop-blur-sm">
+                          4.8/5 dari beauty lovers
+                        </Badge>
+                        <Badge variant="success" className="bg-white/88 backdrop-blur-sm">
+                          Gratis ongkir min. Rp 99.000
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </SwiperSlide>
             ))}
+          </Swiper>
+        </section>
+      </PageContainer>
+
+      <PageContainer className="pt-10">
+        <section className="grid gap-4 lg:grid-cols-3">
+          {TRUST_POINTS.map((item) => {
+            const Icon = item.icon
+
+            return (
+              <div
+                key={item.title}
+                className="rounded-[1.75rem] border border-surface-200 bg-white/90 p-6 shadow-soft"
+              >
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-surface-100 text-brand-600">
+                  <Icon size={20} />
+                </div>
+                <h2 className="text-lg font-bold text-ink-900">{item.title}</h2>
+                <p className="body-muted mt-2">{item.description}</p>
+              </div>
+            )
+          })}
+        </section>
+      </PageContainer>
+
+      <PageContainer className="pt-12">
+        <section>
+          <SectionHeading
+            eyebrow="Featured picks"
+            title="Produk yang lagi sering masuk keranjang"
+            description="Cocok buat kamu yang pengin pilih cepat tanpa scroll terlalu jauh."
+            actionLabel="Lihat Semua"
+            actionTo="/katalog?sort=terbaru"
+            icon={<Sparkles size={22} className="text-brand-500" />}
+          />
+
+          <div className="mt-6">
+            {isFeaturedLoading ? (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <SkeletonBlock key={index} className="h-[24rem]" />
+                ))}
+              </div>
+            ) : (
+              <ProductGrid products={featuredProducts.slice(0, 4)} />
+            )}
           </div>
         </section>
+      </PageContainer>
 
-        {/* Flash Sale Section */}
-        <section style={{
-          background: "linear-gradient(135deg, #fff0f5, #fce4ec)",
-          borderRadius: 18, padding: "18px 20px", marginBottom: 28,
-          border: "1px solid #f8bbd0",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span style={{ fontSize: 18 }}>⚡</span>
-                <h2 style={{ margin: 0, fontSize: 17, fontWeight: 900, color: "#e91e63" }}>Flash Sale</h2>
+      <PageContainer className="pt-12">
+        <section className="overflow-hidden rounded-[2rem] border border-surface-200 bg-white shadow-card">
+          <div className="grid gap-0 lg:grid-cols-[1.1fr_0.9fr]">
+            <div className="relative overflow-hidden px-6 py-10 text-white sm:px-8 lg:px-10">
+              <div
+                className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+                style={{ backgroundImage: "url('/images/Sections/grow.jpg')" }}
+              />
+              <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(43,37,39,0.92)_0%,rgba(94,83,88,0.76)_44%,rgba(180,84,108,0.72)_100%)]" />
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.2),transparent_42%)]" />
+
+              <div className="relative z-10">
+                <Badge variant="neutral" className="border-white/20 bg-white/10 text-white">
+                  Lagi Dicari
+                </Badge>
+                <h2 className="mt-5 max-w-xl font-display text-3xl font-bold leading-[1.08] sm:text-[2.65rem]">
+                  Mau cari cushion sampai setting spray? Semua ada di sini.
+                </h2>
+                <p className="mt-4 max-w-xl text-[15px] leading-8 text-white/80 sm:text-base">
+                  Kategori disusun biar kamu bisa bandingin lebih cepat dan langsung lanjut checkout saat sudah yakin.
+                </p>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <Button as={Link} to="/katalog" variant="secondary" className="border-white/30 bg-white text-brand-600 hover:bg-surface-50">
+                    Lihat Semua Kategori
+                  </Button>
+                  <Button as={Link} to="/checkout" variant="ghost" className="bg-white/10 text-white hover:bg-white/20">
+                    Lanjut ke Checkout
+                  </Button>
+                </div>
               </div>
-              <FlashTimer endMs={8 * 3600000 + 15 * 60000 + 24000} />
             </div>
-            <button style={{
-              background: "none", border: "1.5px solid #e91e63",
-              color: "#e91e63", borderRadius: 20, padding: "5px 14px",
-              fontSize: 12, fontWeight: 700, cursor: "pointer",
-            }}>
-              See All →
-            </button>
-          </div>
 
-          <div style={{ position: "relative" }}>
-            <button onClick={() => scrollFlash(-1)} style={{
-              position: "absolute", left: -14, top: "50%", transform: "translateY(-50%)",
-              zIndex: 2, background: "#fff", border: "1px solid #fce4ec",
-              borderRadius: "50%", width: 28, height: 28, cursor: "pointer",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.1)", fontSize: 12,
-            }}>◀</button>
+            <div className="grid gap-px bg-surface-200 sm:grid-cols-2">
+              {[
+                {
+                  title: 'Complexion',
+                  desc: 'Base makeup yang gampang dibandingkan buat hasil smooth.',
+                  to: '/katalog?kategori=cushion',
+                  tone: 'from-[#fcf6f5] to-white',
+                },
+                {
+                  title: 'Lip Picks',
+                  desc: 'Warna favorit buat daily look sampai last-minute touch up.',
+                  to: '/katalog?kategori=lip',
+                  tone: 'from-[#fdf5f7] to-white',
+                },
+                {
+                  title: 'Mascara',
+                  desc: 'Pilihan praktis biar mata langsung kelihatan lebih hidup.',
+                  to: '/katalog?kategori=mascara',
+                  tone: 'from-[#faf6f4] to-white',
+                },
+                {
+                  title: 'Setting Spray',
+                  desc: 'Kunci makeup biar tetap fresh lebih lama.',
+                  to: '/katalog?kategori=setting-spray',
+                  tone: 'from-[#f8f2f3] to-white',
+                },
+              ].map((item) => (
+                <Link
+                  key={item.title}
+                  to={item.to}
+                  className={`group relative overflow-hidden bg-gradient-to-br p-6 transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_34px_rgba(180,84,108,0.08)] ${item.tone}`}
+                >
+                  <div className="absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,rgba(180,84,108,0.24),rgba(180,84,108,0))]" />
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(180,84,108,0.08),transparent_48%)] opacity-70 transition duration-300 group-hover:opacity-100" />
 
-            <div ref={flashScrollRef} style={{ display: "flex", gap: 12, overflowX: "auto", scrollbarWidth: "none" }}>
-              {flashSaleProducts.map((p) => (
-                <ProductCard key={p.id} p={p} size="small" />
+                  <div className="relative z-10">
+                    <p className="text-lg font-bold text-ink-900">{item.title}</p>
+                    <p className="body-muted mt-2">{item.desc}</p>
+                    <div className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand-600">
+                      Lihat Produk
+                      <ArrowRight size={15} className="transition group-hover:translate-x-1" />
+                    </div>
+                  </div>
+                </Link>
               ))}
             </div>
-
-            <button onClick={() => scrollFlash(1)} style={{
-              position: "absolute", right: -14, top: "50%", transform: "translateY(-50%)",
-              zIndex: 2, background: "#fff", border: "1px solid #fce4ec",
-              borderRadius: "50%", width: 28, height: 28, cursor: "pointer",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.1)", fontSize: 12,
-            }}>▶</button>
           </div>
         </section>
+      </PageContainer>
 
-        {/* Brands */}
-        <section style={{ marginBottom: 28 }}>
-          <h2 style={{ fontSize: 15, fontWeight: 800, color: "#333", margin: "0 0 12px" }}>✦ Top Brands</h2>
-          <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4 }}>
-            {brands.map((b) => (
-              <button key={b} style={{
-                flexShrink: 0, padding: "7px 16px",
-                background: "#fff", border: "1.5px solid #fce4ec",
-                borderRadius: 20, fontSize: 12, fontWeight: 600, color: "#666",
-                cursor: "pointer", transition: "all 0.2s",
-              }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "#fce4ec"; e.currentTarget.style.color = "#e91e63"; e.currentTarget.style.borderColor = "#e91e63"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "#fff"; e.currentTarget.style.color = "#666"; e.currentTarget.style.borderColor = "#fce4ec"; }}
-              >
-                {b}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Featured Products */}
+      <PageContainer className="pt-12">
         <section>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-            <h2 style={{ fontSize: 17, fontWeight: 900, color: "#333", margin: 0 }}>💎 Featured Products</h2>
-            <button style={{
-              background: "none", border: "1.5px solid #e91e63",
-              color: "#e91e63", borderRadius: 20, padding: "5px 14px",
-              fontSize: 12, fontWeight: 700, cursor: "pointer",
-            }}>
-              View All →
-            </button>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 14 }}>
-            {featuredProducts.map((p) => (
-              <ProductCard key={p.id} p={p} />
-            ))}
+          <SectionHeading
+            eyebrow="Most wanted"
+            title="Favorit yang sering dicari, tinggal pilih"
+            description="Card dibuat ringkas biar nama produk, harga, dan CTA langsung kebaca."
+            actionLabel="Lihat Favorit"
+            actionTo="/katalog?sort=termahal"
+            icon={<Gem size={22} className="text-brand-500" />}
+          />
+
+          <div className="mt-6">
+            {isFavoriteLoading ? (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <SkeletonBlock key={index} className="h-[24rem]" />
+                ))}
+              </div>
+            ) : (
+              <ProductGrid products={favoriteProducts.slice(0, 4)} />
+            )}
           </div>
         </section>
+      </PageContainer>
 
-        {/* Promo Banner Bottom */}
-        <section style={{
-          marginTop: 28,
-          background: "linear-gradient(135deg, #e91e63, #f48fb1)",
-          borderRadius: 18, padding: "24px 28px",
-          display: "flex", alignItems: "center", justifyContent: "space-between",
-          color: "#fff",
-        }}>
-          <div>
-            <p style={{ margin: "0 0 4px", fontSize: 12, opacity: 0.8 }}>Special for new members</p>
-            <h3 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 900, fontFamily: "'Georgia', serif" }}>
-              Get Extra 20% Off
-            </h3>
-            <p style={{ margin: "0 0 14px", fontSize: 13, opacity: 0.9 }}>Use code: <strong>GLAMORA20</strong></p>
-            <button style={{
-              background: "#fff", color: "#e91e63",
-              border: "none", borderRadius: 24, padding: "9px 22px",
-              fontSize: 13, fontWeight: 700, cursor: "pointer",
-            }}>
-              Claim Now →
-            </button>
+      <PageContainer className="pt-12">
+        <section>
+          <SectionHeading
+            eyebrow="New in"
+            title="Baru masuk dan siap kamu checkout duluan"
+            description="Biar kamu bisa cek item fresh tanpa harus muter terlalu lama."
+            actionLabel="Lihat New In"
+            actionTo="/katalog?sort=terbaru"
+            icon={<Sparkles size={22} className="text-brand-500" />}
+          />
+
+          <div className="mt-6">
+            {isNewestLoading ? (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <SkeletonBlock key={index} className="h-[24rem]" />
+                ))}
+              </div>
+            ) : (
+              <ProductGrid products={newestProducts.slice(0, 4)} />
+            )}
           </div>
-          <div style={{ fontSize: 64, opacity: 0.3 }}>🎁</div>
         </section>
-
-      </main>
+      </PageContainer>
     </div>
-  );
+  )
 }

@@ -1,14 +1,10 @@
-// ============================================================
-// FILE: src/main.jsx
-// REPLACE semua isi file ini
-// ============================================================
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import App from './App.jsx'
-import './index.css'
+import './styles/index.css'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,16 +25,14 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           toastOptions={{
             style: {
               background: '#fff',
-              color: '#333',
+              color: '#2b2527',
               borderRadius: '12px',
-              boxShadow: '0 4px 20px rgba(255,107,157,0.2)',
+              boxShadow: '0 8px 24px rgba(73,56,62,0.16)',
             },
-            success: { iconTheme: { primary: '#FF6B9D', secondary: '#fff' } },
+            success: { iconTheme: { primary: '#B4546C', secondary: '#fff' } },
           }}
         />
       </BrowserRouter>
     </QueryClientProvider>
   </React.StrictMode>
 )
-
-

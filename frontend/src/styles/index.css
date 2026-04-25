@@ -1,0 +1,256 @@
+@config "../../tailwind.config.js";
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --page-gradient: linear-gradient(180deg, #fcf8f7 0%, #fffdfc 34%, #f3ecea 100%);
+  --page-glow: radial-gradient(circle at top, rgba(180, 84, 108, 0.08), transparent 42%);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    font-family: 'DM Sans', sans-serif;
+    background: var(--page-gradient);
+    color: #2b2527;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    line-height: 1.55;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+  }
+
+  ::selection {
+    background: rgba(180, 84, 108, 0.18);
+    color: #2b2527;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #f3ecea;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: #d3a4af;
+  }
+}
+
+@layer components {
+  .page-shell {
+    min-height: 100vh;
+    background-image: var(--page-glow), var(--page-gradient);
+    background-repeat: no-repeat;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.24em] text-brand-500;
+  }
+
+  .heading-hero {
+    @apply font-display text-4xl font-bold leading-[0.98] text-ink-900 sm:text-5xl lg:text-[3.4rem];
+  }
+
+  .heading-page {
+    @apply font-display text-[2.35rem] font-bold leading-[1.02] text-ink-900 sm:text-[2.85rem];
+  }
+
+  .heading-display {
+    @apply font-display text-[2rem] font-bold leading-[1.06] text-ink-900 sm:text-[2.45rem];
+  }
+
+  .heading-section {
+    @apply font-display text-[1.85rem] font-bold leading-[1.08] text-ink-900 sm:text-[2.2rem];
+  }
+
+  .body-copy {
+    @apply text-[15px] leading-7 text-ink-700 sm:text-base sm:leading-8;
+  }
+
+  .body-muted {
+    @apply text-[15px] leading-7 text-ink-600 sm:text-base sm:leading-8;
+  }
+
+  .price-display {
+    @apply font-display text-3xl font-bold leading-none text-brand-500;
+  }
+
+  .glass-surface {
+    @apply border border-white/65 bg-white/76 backdrop-blur-md;
+  }
+
+  .section-stack {
+    @apply space-y-6 sm:space-y-7;
+  }
+
+  .panel-shell {
+    @apply rounded-panel border border-surface-200 bg-white shadow-card;
+  }
+
+  .loader-orb {
+    @apply h-10 w-10 rounded-full border-[3px] border-brand-100 border-t-brand-500;
+    animation: spin 0.8s linear infinite;
+  }
+
+  .admin-grid {
+    @apply grid gap-5 xl:grid-cols-[18rem_minmax(0,1fr)];
+  }
+
+  .admin-panel {
+    @apply rounded-panel border border-brand-100 bg-white shadow-card;
+  }
+
+  .admin-chip {
+    @apply inline-flex items-center rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-500;
+  }
+
+  .admin-stat-card {
+    @apply rounded-card border border-brand-100 bg-white p-5 shadow-soft;
+  }
+
+  .admin-page {
+    @apply grid gap-4;
+  }
+
+  .admin-page-header {
+    @apply flex flex-col gap-3 md:flex-row md:items-end md:justify-between;
+  }
+
+  .admin-page-kicker {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-ink-500;
+  }
+
+  .admin-page-title {
+    @apply mt-1 text-2xl font-semibold text-ink-900;
+  }
+
+  .admin-page-note {
+    @apply mt-1 text-sm text-ink-500;
+  }
+
+  .admin-page-meta {
+    @apply text-sm text-ink-500;
+  }
+
+  .admin-stat-box {
+    @apply rounded-lg border border-surface-200 bg-white px-4 py-3;
+  }
+
+  .admin-stat-label {
+    @apply text-xs font-medium uppercase tracking-[0.12em] text-ink-500;
+  }
+
+  .admin-stat-value {
+    @apply mt-2 text-2xl font-semibold text-ink-900;
+  }
+
+  .admin-panel-clean {
+    @apply rounded-lg border border-surface-200 bg-white;
+  }
+
+  .admin-panel-section {
+    @apply border-b border-surface-200 px-4 py-4;
+  }
+
+  .admin-toolbar-grid {
+    @apply grid gap-3 xl:grid-cols-[minmax(0,1fr)_13rem_auto] xl:items-center;
+  }
+
+  .admin-table-shell {
+    @apply overflow-hidden rounded-lg border border-surface-200 bg-white;
+  }
+
+  .admin-table-head {
+    @apply hidden gap-4 border-b border-surface-200 bg-surface-50 px-4 py-3 md:grid;
+  }
+
+  .admin-table-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500;
+  }
+
+  .admin-mobile-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500 md:hidden;
+  }
+
+  .admin-table-body {
+    @apply divide-y divide-surface-200;
+  }
+
+  .admin-row-title {
+    @apply min-w-0 break-words text-sm font-medium text-ink-900;
+  }
+
+  .admin-row-subtitle {
+    @apply min-w-0 break-words text-xs text-ink-500;
+  }
+
+  .admin-row-value {
+    @apply break-words text-sm text-ink-600;
+  }
+
+  .admin-form-grid {
+    @apply grid gap-4 px-4 py-4;
+  }
+
+  .admin-summary-grid {
+    @apply rounded-lg border border-surface-200 bg-surface-50 px-3 py-3 text-sm;
+  }
+
+  .admin-status-pill {
+    @apply inline-flex items-center rounded-md border px-2.5 py-1 text-[11px] font-medium;
+  }
+
+  .admin-status-active {
+    @apply border-brand-200 bg-brand-50 text-brand-600;
+  }
+
+  .admin-status-inactive {
+    @apply border-surface-200 bg-surface-50 text-ink-600;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f5eeec 25%, #efe3e0 50%, #f5eeec 75%);
+  background-size: 400px 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 1rem;
+}

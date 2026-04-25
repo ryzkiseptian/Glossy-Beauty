@@ -1,315 +1,371 @@
-// FILE: src/components/layout/Navbar.jsx
-
-import { useState, useRef, useEffect } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { ShoppingCart, Search, User, ChevronDown, Menu } from 'lucide-react'
+import { createContext, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import {
+  LayoutDashboard,
+  Menu,
+  Search,
+  ShoppingBag,
+  User,
+  X,
+} from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
 import { useCartStore } from '../../store/cartStore'
+import { logout } from '../../services/auth'
+import { FEATURED_BRANDS, QUICK_NAV_LINKS, SITE_CATEGORIES } from './siteContent'
+import { cn } from '../../utils/cn'
+import BrandLogo from '../ui/BrandLogo'
+
+export const NAVBAR_THEMES = {
+  light: {
+    line: '#fde1eb',
+  },
+}
+
+export const ThemeContext = createContext({ theme: 'light', setTheme: () => {} })
 
 export default function Navbar() {
-  const [searchQuery, setSearchQuery]       = useState('')
-  const [showDropdown, setShowDropdown]     = useState(false)
-  const [showCatMenu, setShowCatMenu]       = useState(false)
-  const navigate  = useNavigate()
-  const location  = useLocation()
-  const user      = useAuthStore(s => s.user)
-  const logout    = useAuthStore(s => s.logout)
-  const cartCount = useCartStore(s => s.count)
-  const dropRef   = useRef(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const cartCount = useCartStore((state) => state.count)
+  const user = useAuthStore((state) => state.user)
+  const clearAuth = useAuthStore((state) => state.logout)
+  const [query, setQuery] = useState('')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
 
-  // Close user dropdown on outside click
+  const quickLinks = useMemo(() => {
+    const base = [...QUICK_NAV_LINKS]
+
+    if (!user) {
+      return base.filter((item) => item.href !== '/pesanan')
+    }
+
+    if (user.role === 'admin') {
+      base.push({ label: 'Admin', href: '/admin/dashboard' })
+    }
+
+    return base
+  }, [user])
+
   useEffect(() => {
-    const handler = (e) => {
-      if (dropRef.current && !dropRef.current.contains(e.target)) {
-        setShowDropdown(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
+    setMobileMenuOpen(false)
+    setMobileSearchOpen(false)
+  }, [location.pathname, location.search])
 
-  const handleSearch = (e) => {
-    e.preventDefault()
-    if (searchQuery.trim()) {
-      navigate(`/katalog?q=${encodeURIComponent(searchQuery.trim())}`)
-      setSearchQuery('')
+  useEffect(() => {
+    document.body.style.overflow = mobileMenuOpen ? 'hidden' : ''
+    return () => {
+      document.body.style.overflow = ''
     }
+  }, [mobileMenuOpen])
+
+  const handleSearch = (event) => {
+    event.preventDefault()
+    const value = query.trim()
+    if (!value) return
+    navigate(`/katalog?q=${encodeURIComponent(value)}`)
+    setQuery('')
+    setMobileSearchOpen(false)
   }
 
   const handleLogout = async () => {
-    try { await import('../../api/auth').then(m => m.logout()) } catch {}
-    logout()
+    try {
+      await logout()
+    } catch {}
+
+    clearAuth()
     navigate('/')
-    setShowDropdown(false)
   }
 
-  const NAV_LINKS = [
-    { label: 'Makeup',    href: '/katalog?kategori=makeup' },
-    { label: 'Skincare',  href: '/katalog?kategori=skincare' },
-    { label: 'Fragrance', href: '/katalog?kategori=fragrance' },
-    { label: 'Body Care', href: '/katalog?kategori=body-care' },
-    { label: 'Hair Care', href: '/katalog?kategori=hair-care' },
-  ]
-
-  // FIX 3: accurate active link check by comparing search params
-  const isActiveLink = (href) => {
-    try {
-      return location.search === new URL(href, 'http://x').search
-    } catch {
-      return false
-    }
+  const isActive = (href) => {
+    if (href === '/') return location.pathname === '/'
+    return location.pathname === href
   }
 
   return (
     <>
-      {/* ── TOP BAR ──────────────────────────────────────────── */}
-      <div style={{ background: 'linear-gradient(90deg, #FF6B9D 0%, #E91E8C 100%)', padding: '6px 0' }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto', padding: '0 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <p style={{ color: 'white', fontSize: 12, fontWeight: 500, letterSpacing: '0.3px', margin: 0 }}>
-            🎀 Gratis ongkir min. belanja Rp 99.000 — Gunakan kode: <strong>GLAMORA10</strong>
+      <div className="bg-brand-500">
+        <div className="mx-auto flex max-w-app items-center justify-between gap-4 px-4 py-2 text-white sm:px-6 lg:px-8">
+          <p className="text-xs font-semibold sm:text-sm">
+            Gratis ongkir min. Rp 99.000 buat beauty picks favoritmu. Checkout sebelum kehabisan.
           </p>
-          <div style={{ display: 'flex', gap: 20 }}>
-            <Link to="/pesanan" style={{ color: 'rgba(255,255,255,0.9)', fontSize: 12, textDecoration: 'none' }}>Lacak Pesanan</Link>
-            <Link to="/profil"  style={{ color: 'rgba(255,255,255,0.9)', fontSize: 12, textDecoration: 'none' }}>Bantuan</Link>
+          <div className="hidden items-center gap-4 text-xs font-medium text-white/90 lg:flex">
+            <Link to="/katalog" className="transition hover:text-white">Lihat katalog</Link>
+            <Link to="/checkout" className="transition hover:text-white">Lanjut checkout</Link>
           </div>
         </div>
       </div>
 
-      {/* ── MAIN NAVBAR ──────────────────────────────────────── */}
-      <nav style={{
-        background: 'white',
-        boxShadow: '0 2px 20px rgba(233,30,140,0.08)',
-        position: 'sticky', top: 0, zIndex: 100,
-      }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto', padding: '0 24px' }}>
-
-          {/* Row 1: Logo + Search + User */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '14px 0' }}>
-
-            {/* Logo */}
-            <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-              <div style={{
-                width: 40, height: 40, borderRadius: '50%',
-                background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <span style={{ color: 'white', fontSize: 18 }}>✿</span>
-              </div>
-              <div>
-                <p style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: 20, color: '#2D1B35', lineHeight: 1, margin: 0 }}>GLAMORA</p>
-                <p style={{ fontSize: 9, color: '#E91E8C', letterSpacing: '2px', fontWeight: 600, textTransform: 'uppercase', margin: 0 }}>beauty store</p>
-              </div>
+      <header className="sticky top-0 z-[100] border-b border-surface-200/90 bg-surface-50/95 shadow-soft backdrop-blur">
+        <div className="mx-auto max-w-app px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-4 py-4">
+            <Link to="/" className="flex items-center gap-3 text-decoration-none">
+              <BrandLogo size="md" className="h-14 sm:h-16" />
             </Link>
 
-            {/* Search Bar */}
-            <form onSubmit={handleSearch} style={{ flex: 1, maxWidth: 560, position: 'relative' }}>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search products..."
-                style={{
-                  width: '100%', padding: '11px 50px 11px 18px',
-                  border: '2px solid #FFD6E8', borderRadius: 99,
-                  fontSize: 14, fontFamily: "'DM Sans', sans-serif",
-                  outline: 'none', background: '#FFF5F8',
-                  transition: 'border-color 0.2s',
-                  boxSizing: 'border-box',
-                }}
-                onFocus={e => e.target.style.borderColor = '#FF6B9D'}
-                onBlur={e => e.target.style.borderColor = '#FFD6E8'}
-              />
-              <button type="submit" style={{
-                position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)',
-                background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-                border: 'none', borderRadius: 99, width: 36, height: 36,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-              }}>
-                <Search size={16} color="white" />
-              </button>
-            </form>
+            <div className="hidden flex-1 lg:block">
+              <SearchForm query={query} setQuery={setQuery} onSubmit={handleSearch} />
+            </div>
 
-            {/* Right icons */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-
-              {/* Cart */}
-              <Link to="/keranjang" style={{ textDecoration: 'none', position: 'relative' }}>
-                <button style={{
-                  background: '#FFF0F5', border: 'none', borderRadius: 99,
-                  width: 42, height: 42, display: 'flex', alignItems: 'center',
-                  justifyContent: 'center', cursor: 'pointer', position: 'relative',
-                }}>
-                  <ShoppingCart size={20} color="#E91E8C" />
-                  {cartCount > 0 && (
-                    <span style={{
-                      position: 'absolute', top: -2, right: -2,
-                      background: '#FF3366', color: 'white',
-                      fontSize: 10, fontWeight: 700, borderRadius: 99,
-                      minWidth: 18, height: 18, display: 'flex',
-                      alignItems: 'center', justifyContent: 'center',
-                      padding: '0 4px',
-                    }}>{cartCount}</span>
+            <nav className="ml-auto hidden items-center gap-2 lg:flex">
+              {quickLinks.slice(0, 3).map((item) => (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  className={cn(
+                    'rounded-full px-4 py-2 text-sm font-semibold transition',
+                    isActive(item.href)
+                      ? 'bg-surface-100 text-brand-600'
+                      : 'text-ink-700 hover:bg-surface-100 hover:text-brand-600'
                   )}
-                </button>
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen((value) => !value)}
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-surface-200 bg-surface-50 text-brand-600 lg:hidden"
+              >
+                <Search size={18} />
+              </button>
+
+              <Link
+                to="/keranjang"
+                className="relative flex h-11 w-11 items-center justify-center rounded-full border border-surface-200 bg-surface-50 text-brand-600 transition hover:border-brand-200 hover:bg-white"
+              >
+                <ShoppingBag size={18} />
+                {cartCount > 0 && (
+                  <span className="absolute -right-1 -top-1 flex min-h-[1.2rem] min-w-[1.2rem] items-center justify-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white">
+                    {cartCount}
+                  </span>
+                )}
               </Link>
 
-              {/* User */}
               {user ? (
-                <div ref={dropRef} style={{ position: 'relative' }}>
-                  <button
-                    onClick={() => setShowDropdown(!showDropdown)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 8,
-                      background: '#FFF0F5', border: 'none', borderRadius: 99,
-                      padding: '8px 14px', cursor: 'pointer',
-                    }}
-                  >
-                    <div style={{
-                      width: 28, height: 28, borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      overflow: 'hidden',
-                    }}>
-                      {user.foto_profil
-                        ? <img src={user.foto_profil} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        : <span style={{ color: 'white', fontSize: 13, fontWeight: 700 }}>{user.nama?.[0]?.toUpperCase()}</span>
-                      }
-                    </div>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#2D1B35', maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {user.nama?.split(' ')[0]}
-                    </span>
-                    <ChevronDown size={14} color="#8B7B8B" />
-                  </button>
-
-                  {showDropdown && (
-                    <div style={{
-                      position: 'absolute', right: 0, top: 'calc(100% + 8px)',
-                      background: 'white', borderRadius: 14,
-                      boxShadow: '0 8px 32px rgba(233,30,140,0.15)',
-                      minWidth: 180, overflow: 'hidden', zIndex: 200,
-                      border: '1px solid #FFE4EF',
-                    }}>
-                      {[
-                        { label: '👤 Profil Saya',  href: '/profil' },
-                        { label: '📦 Pesanan Saya', href: '/pesanan' },
-                        { label: '🛒 Keranjang',    href: '/keranjang' },
-                      ].map(item => (
-                        <Link key={item.href} to={item.href}
-                          onClick={() => setShowDropdown(false)}
-                          style={{
-                            display: 'block', padding: '12px 18px',
-                            fontSize: 14, color: '#2D1B35', textDecoration: 'none',
-                            borderBottom: '1px solid #FFF0F5',
-                            transition: 'background 0.15s',
-                          }}
-                          // FIX 2: use currentTarget instead of target
-                          onMouseEnter={e => e.currentTarget.style.background = '#FFF0F5'}
-                          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                        >
-                          {item.label}
-                        </Link>
-                      ))}
-                      <button onClick={handleLogout} style={{
-                        width: '100%', padding: '12px 18px', textAlign: 'left',
-                        fontSize: 14, color: '#E91E8C', fontWeight: 600,
-                        background: 'none', border: 'none', cursor: 'pointer',
-                      }}>
-                        🚪 Keluar
-                      </button>
-                    </div>
+                <div className="hidden items-center gap-2 rounded-full border border-surface-200 bg-white px-2 py-1.5 lg:flex">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-white">
+                    {user.name?.[0]?.toUpperCase() || 'U'}
+                  </div>
+                  <div className="pr-2">
+                    <p className="text-sm font-bold text-ink-900">
+                      {user.name?.split(' ')[0] || 'Pengguna'}
+                    </p>
+                    <p className="text-xs text-ink-500">
+                      {user.role === 'admin' ? 'Akses admin' : 'Member'}
+                    </p>
+                  </div>
+                  {user.role === 'admin' && (
+                    <Link
+                      to="/admin/dashboard"
+                      className="inline-flex items-center gap-2 rounded-full bg-surface-100 px-3 py-2 text-xs font-semibold text-brand-600"
+                    >
+                      <LayoutDashboard size={14} />
+                      Admin
+                    </Link>
                   )}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="rounded-full border border-surface-200 px-3 py-2 text-xs font-semibold text-ink-700 transition hover:border-brand-200 hover:bg-surface-50 hover:text-brand-600"
+                  >
+                    Keluar
+                  </button>
                 </div>
               ) : (
-                <Link to="/login" style={{ textDecoration: 'none' }}>
-                  <button style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-                    border: 'none', borderRadius: 99, padding: '9px 18px',
-                    color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                  }}>
-                    <User size={15} /> Login
-                  </button>
+                <Link
+                  to="/login"
+                  className="hidden items-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(180,84,108,0.2)] transition hover:bg-brand-600 lg:inline-flex"
+                >
+                  <User size={16} />
+                  Masuk
                 </Link>
               )}
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-surface-200 bg-white text-ink-700 lg:hidden"
+              >
+                <Menu size={18} />
+              </button>
             </div>
           </div>
 
-          {/* Row 2: Category bar */}
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 4,
-            borderTop: '1px solid #FFE4EF',
-          }}>
-            {/* Categories dropdown */}
-            <div
-              style={{ position: 'relative' }}
-              onMouseEnter={() => setShowCatMenu(true)}
-              onMouseLeave={() => setShowCatMenu(false)}
-            >
-              {/* FIX 1: removed duplicate gap, kept gap: 8 only */}
-              <button style={{
-                display: 'flex', alignItems: 'center', gap: 8,
-                background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-                border: 'none', borderRadius: '0 0 12px 12px',
-                padding: '10px 18px', color: 'white', fontSize: 13,
-                fontWeight: 600, cursor: 'pointer',
-              }}>
-                <Menu size={16} /> Categories <ChevronDown size={14} />
-              </button>
+          {mobileSearchOpen && (
+            <div className="pb-4 lg:hidden">
+              <SearchForm query={query} setQuery={setQuery} onSubmit={handleSearch} />
+            </div>
+          )}
 
-              {showCatMenu && (
-                <div style={{
-                  position: 'absolute', left: 0, top: '100%',
-                  background: 'white', borderRadius: '0 12px 12px 12px',
-                  boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
-                  minWidth: 200, zIndex: 200, overflow: 'hidden',
-                  border: '1px solid #FFE4EF',
-                }}>
-                  {NAV_LINKS.map(link => (
-                    <Link key={link.href} to={link.href}
-                      onClick={() => setShowCatMenu(false)}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 10,
-                        padding: '11px 18px', fontSize: 14, color: '#2D1B35',
-                        textDecoration: 'none', borderBottom: '1px solid #FFF0F5',
-                        transition: 'all 0.15s',
-                      }}
-                      // FIX 2: use currentTarget instead of target
-                      onMouseEnter={e => { e.currentTarget.style.background = '#FFF0F5'; e.currentTarget.style.paddingLeft = '24px' }}
-                      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.paddingLeft = '18px' }}
+          <div className="hidden border-t border-surface-200 py-4 lg:flex lg:flex-wrap lg:items-center lg:gap-2">
+            <div className="flex flex-wrap gap-2">
+              {SITE_CATEGORIES.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.href}
+                  className={cn(
+                    'rounded-full border px-4 py-2 text-sm font-semibold transition',
+                    location.pathname + location.search === item.href
+                      ? 'border-brand-200 bg-surface-100 text-brand-600'
+                      : 'border-surface-200 bg-white text-ink-700 hover:border-brand-200 hover:bg-surface-50 hover:text-brand-600'
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+
+            <div className="ml-auto flex flex-wrap gap-2">
+              {FEATURED_BRANDS.slice(0, 5).map((brand) => (
+                <Link
+                  key={brand.label}
+                  to={brand.href}
+                  className="rounded-full bg-surface-100 px-3 py-2 text-xs font-semibold text-brand-600 transition hover:bg-white"
+                >
+                  {brand.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {mobileMenuOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-[190] bg-ink-900/40 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="fixed right-0 top-0 z-[200] flex h-screen w-[86vw] max-w-sm flex-col overflow-hidden bg-white shadow-[-20px_0_40px_rgba(43,37,39,0.18)]">
+            <div className="flex items-center justify-between border-b border-surface-200 bg-[linear-gradient(135deg,#fcf8f7,#fffdfc)] px-5 py-5">
+              <div className="rounded-[1.25rem] bg-white px-3 py-2 shadow-soft">
+                <BrandLogo size="sm" className="h-12" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-ink-700 shadow-soft"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              {user ? (
+                <div className="mb-6 rounded-[1.5rem] border border-surface-200 bg-surface-50 p-4">
+                  <p className="text-sm font-bold text-ink-900">{user.name}</p>
+                  <p className="mt-1 text-xs text-ink-500">{user.email}</p>
+                </div>
+              ) : (
+                <Link
+                  to="/login"
+                  className="mb-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-600"
+                >
+                  <User size={16} />
+                  Masuk
+                </Link>
+              )}
+
+              <DrawerSection title="Menu Cepat">
+                {quickLinks.map((item) => (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    className="block rounded-2xl border border-surface-200 px-4 py-3 text-sm font-semibold text-ink-900"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </DrawerSection>
+
+              <DrawerSection title="Kategori Pilihan">
+                <div className="flex flex-wrap gap-2">
+                  {SITE_CATEGORIES.map((item) => (
+                    <Link
+                      key={item.id}
+                      to={item.href}
+                      className="rounded-full border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-semibold text-brand-600"
                     >
-                      <span style={{
-                        width: 6, height: 6, borderRadius: '50%',
-                        background: '#FF6B9D', flexShrink: 0,
-                      }} />
-                      {link.label}
+                      {item.label}
                     </Link>
                   ))}
                 </div>
-              )}
+              </DrawerSection>
+
+              <DrawerSection title="Brand Favorit">
+                <div className="flex flex-wrap gap-2">
+                  {FEATURED_BRANDS.map((brand) => (
+                    <Link
+                      key={brand.label}
+                      to={brand.href}
+                      className="rounded-full border border-surface-200 bg-white px-3 py-2 text-xs font-semibold text-ink-700"
+                    >
+                      {brand.label}
+                    </Link>
+                  ))}
+                </div>
+              </DrawerSection>
             </div>
 
-            {/* Nav links */}
-            {NAV_LINKS.map(link => (
-              <Link key={link.href} to={link.href}
-                style={{
-                  padding: '10px 16px', fontSize: 13, fontWeight: 500,
-                  // FIX 3: accurate active check
-                  color: isActiveLink(link.href) ? '#E91E8C' : '#2D1B35',
-                  textDecoration: 'none',
-                  borderBottom: isActiveLink(link.href) ? '2px solid #E91E8C' : '2px solid transparent',
-                  transition: 'color 0.2s',
-                  whiteSpace: 'nowrap',
-                }}
-                onMouseEnter={e => e.currentTarget.style.color = '#E91E8C'}
-                onMouseLeave={e => e.currentTarget.style.color = isActiveLink(link.href) ? '#E91E8C' : '#2D1B35'}
-              >
-                {link.label}
-              </Link>
-            ))}
-          </div>
-
-        </div>
-      </nav>
+            {user && (
+              <div className="border-t border-surface-200 px-5 py-4">
+                {user.role === 'admin' && (
+                  <Link
+                    to="/admin/dashboard"
+                    className="mb-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-surface-100 px-5 py-3 text-sm font-semibold text-brand-600"
+                  >
+                    <LayoutDashboard size={16} />
+                    Dashboard Admin
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full rounded-full border border-surface-200 px-5 py-3 text-sm font-semibold text-ink-700"
+                >
+                  Keluar
+                </button>
+              </div>
+            )}
+          </aside>
+        </>
+      )}
     </>
+  )
+}
+
+function SearchForm({ query, setQuery, onSubmit }) {
+  return (
+    <form onSubmit={onSubmit} className="relative">
+      <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-400" />
+      <input
+        type="text"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Cari cushion, lip, mascara, atau brand favorit..."
+        className="w-full rounded-full border border-surface-200 bg-surface-50 py-3 pl-11 pr-28 text-sm text-ink-900 outline-none transition placeholder:text-ink-500 focus:border-brand-200 focus:ring-4 focus:ring-brand-100"
+      />
+      <button
+        type="submit"
+        className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-xs font-semibold text-white shadow-[0_12px_24px_rgba(180,84,108,0.18)] transition hover:bg-brand-600"
+      >
+        Temukan
+      </button>
+    </form>
+  )
+}
+
+function DrawerSection({ title, children }) {
+  return (
+    <div className="mb-6">
+      <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.28em] text-brand-400">
+        {title}
+      </p>
+      <div className="space-y-2">{children}</div>
+    </div>
   )
 }

@@ -1,146 +1,188 @@
-import { useState } from 'react'
-import { useAuthStore } from '../store/authStore'
-import { updateProfile } from '../api/auth'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { User, Package, LogOut, Edit2, Save } from 'lucide-react'
+import { Edit3, Mail, MapPin, Phone, Save, UserRound } from 'lucide-react'
 import toast from 'react-hot-toast'
- 
+import { useAuthStore } from '../store/authStore'
+import { logout as apiLogout, updateProfile } from '../services/auth'
+import AccountShell from '../components/account/AccountShell'
+import Button from '../components/ui/Button'
+import Input from '../components/ui/Input'
+import Badge from '../components/ui/Badge'
+
+function ProfileField({ label, icon, children, className = '', multiline = false }) {
+  const Icon = icon
+
+  return (
+    <div className={className}>
+      <label className="mb-2 block text-sm font-semibold text-ink-900">{label}</label>
+      <div className="relative">
+        <Icon
+          size={16}
+          className={`pointer-events-none absolute left-4 text-brand-400 ${multiline ? 'top-4' : 'top-1/2 -translate-y-1/2'}`}
+        />
+        {children}
+      </div>
+    </div>
+  )
+}
+
 export default function ProfilePage() {
-  const user    = useAuthStore(s => s.user)
-  const setAuth = useAuthStore(s => s.setAuth)
-  const logout  = useAuthStore(s => s.logout)
-  const token   = useAuthStore(s => s.token)
+  const user = useAuthStore((state) => state.user)
+  const token = useAuthStore((state) => state.token)
+  const setAuth = useAuthStore((state) => state.setAuth)
+  const clearAuth = useAuthStore((state) => state.logout)
   const navigate = useNavigate()
+
+  const initialForm = useMemo(() => ({
+    nama: user?.nama || user?.name || '',
+    no_telepon: user?.no_telepon || '',
+    alamat: user?.alamat || '',
+  }), [user])
+
+  const [form, setForm] = useState(initialForm)
   const [editing, setEditing] = useState(false)
-  const [form, setForm]       = useState({ nama: user?.nama || '', no_telepon: user?.no_telepon || '', alamat: user?.alamat || '' })
   const [loading, setLoading] = useState(false)
- 
+
   const handleSave = async () => {
     setLoading(true)
+
     try {
-      const res = await updateProfile(form)
-      setAuth(res, token)
-      toast.success('Profil diperbarui! ✨')
+      const response = await updateProfile(form)
+      const nextUser = {
+        ...(user || {}),
+        ...(response?.user || response?.data || response || {}),
+        nama: response?.user?.nama || response?.nama || form.nama,
+        name: response?.user?.name || response?.name || form.nama,
+        no_telepon: response?.user?.no_telepon || response?.no_telepon || form.no_telepon,
+        alamat: response?.user?.alamat || response?.alamat || form.alamat,
+      }
+
+      setAuth(nextUser, token)
+      setForm({
+        nama: nextUser.nama || nextUser.name || '',
+        no_telepon: nextUser.no_telepon || '',
+        alamat: nextUser.alamat || '',
+      })
       setEditing(false)
+      toast.success('Profil berhasil diperbarui')
     } catch {
       toast.error('Gagal memperbarui profil')
     } finally {
       setLoading(false)
     }
   }
- 
+
   const handleLogout = async () => {
-    try { await import('../api/auth').then(m => m.logout()) } catch {}
-    logout()
+    try {
+      await apiLogout()
+    } catch {}
+
+    clearAuth()
     navigate('/')
     toast.success('Berhasil keluar')
   }
- 
+
   return (
-    <div style={{ background: '#FFF8FB', minHeight: '100vh', padding: '32px 24px' }}>
-      <div style={{ maxWidth: 900, margin: '0 auto', display: 'grid', gridTemplateColumns: '260px 1fr', gap: 24 }}>
- 
-        {/* Sidebar */}
-        <div>
-          <div style={{ background: 'white', borderRadius: 20, padding: 24, boxShadow: '0 4px 24px rgba(233,30,140,0.07)', textAlign: 'center', marginBottom: 16 }}>
-            <div style={{
-              width: 80, height: 80, borderRadius: '50%', margin: '0 auto 14px',
-              background: 'linear-gradient(135deg, #FF6B9D, #E91E8C)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-            }}>
-              {user?.foto_profil
-                ? <img src={user.foto_profil} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <span style={{ color: 'white', fontSize: 32, fontWeight: 700 }}>{user?.nama?.[0]?.toUpperCase()}</span>
-              }
-            </div>
-            <p style={{ fontWeight: 700, fontSize: 16, color: '#2D1B35', marginBottom: 4 }}>{user?.nama}</p>
-            <p style={{ fontSize: 12, color: '#8B7B8B' }}>{user?.email}</p>
-          </div>
- 
-          <div style={{ background: 'white', borderRadius: 20, overflow: 'hidden', boxShadow: '0 4px 24px rgba(233,30,140,0.07)' }}>
-            {[
-              { icon: <User size={16} />,    label: 'Profil Saya',   active: true,  fn: null },
-              { icon: <Package size={16} />, label: 'Pesanan Saya',  active: false, fn: () => navigate('/pesanan') },
-              { icon: <LogOut size={16} />,  label: 'Keluar',        active: false, fn: handleLogout, danger: true },
-            ].map((item, i) => (
-              <button key={i} onClick={item.fn}
-                style={{
-                  width: '100%', padding: '14px 20px', border: 'none',
-                  background: item.active ? '#FFF0F5' : 'white', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 600,
-                  color: item.danger ? '#E91E8C' : item.active ? '#E91E8C' : '#2D1B35',
-                  borderLeft: item.active ? '3px solid #E91E8C' : '3px solid transparent',
-                  borderBottom: '1px solid #FFF0F5', transition: 'all 0.15s', textAlign: 'left',
-                }}
-              >
-                {item.icon} {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
- 
-        {/* Main content */}
-        <div style={{ background: 'white', borderRadius: 20, padding: 28, boxShadow: '0 4px 24px rgba(233,30,140,0.07)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, color: '#2D1B35' }}>Profil Saya</h2>
-            <button onClick={() => editing ? handleSave() : setEditing(true)} disabled={loading}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6,
-                background: editing ? 'linear-gradient(135deg, #FF6B9D, #E91E8C)' : '#FFF0F5',
-                border: 'none', borderRadius: 99, padding: '9px 18px',
-                color: editing ? 'white' : '#E91E8C', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+    <AccountShell
+      user={user}
+      title="Profil akun"
+      description="Informasi akun saya balikin ke struktur yang rapi dan aman untuk diedit."
+      actions={(
+        editing ? (
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={() => {
+                setForm(initialForm)
+                setEditing(false)
               }}
             >
-              {editing ? <><Save size={14} /> {loading ? 'Menyimpan...' : 'Simpan'}</> : <><Edit2 size={14} /> Edit Profil</>}
-            </button>
+              Batal
+            </Button>
+            <Button size="lg" onClick={handleSave} disabled={loading} iconLeft={<Save size={16} />}>
+              {loading ? 'Menyimpan...' : 'Simpan Perubahan'}
+            </Button>
           </div>
- 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
-            {[
-              { label: 'Nama Lengkap', key: 'nama',        type: 'text' },
-              { label: 'Email',        key: 'email',       type: 'email', readOnly: true, value: user?.email },
-              { label: 'No. Telepon',  key: 'no_telepon',  type: 'tel' },
-            ].map(f => (
-              <div key={f.key} style={{ gridColumn: f.key === 'alamat' ? '1 / -1' : 'auto' }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#8B7B8B', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>
-                  {f.label}
-                </label>
-                <input
-                  type={f.type}
-                  value={f.readOnly ? f.value : form[f.key]}
-                  onChange={e => !f.readOnly && setForm({ ...form, [f.key]: e.target.value })}
-                  disabled={f.readOnly || !editing}
-                  style={{
-                    width: '100%', padding: '12px 16px', borderRadius: 10,
-                    border: `2px solid ${!editing || f.readOnly ? '#F5F5F5' : '#FFD6E8'}`,
-                    fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: 'none',
-                    background: !editing || f.readOnly ? '#FAFAFA' : 'white',
-                    color: '#2D1B35', boxSizing: 'border-box',
-                    transition: 'border-color 0.2s',
-                  }}
-                />
-              </div>
-            ))}
-            <div style={{ gridColumn: '1 / -1' }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#8B7B8B', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>Alamat</label>
-              <textarea
-                rows={3} value={form.alamat}
-                onChange={e => setForm({ ...form, alamat: e.target.value })}
-                disabled={!editing}
-                placeholder="Alamat lengkap kamu..."
-                style={{
-                  width: '100%', padding: '12px 16px', borderRadius: 10,
-                  border: `2px solid ${!editing ? '#F5F5F5' : '#FFD6E8'}`,
-                  fontSize: 14, fontFamily: "'DM Sans', sans-serif", outline: 'none',
-                  background: !editing ? '#FAFAFA' : 'white', resize: 'vertical', boxSizing: 'border-box',
-                }}
-              />
+        ) : (
+          <Button size="lg" onClick={() => setEditing(true)} iconLeft={<Edit3 size={16} />}>
+            Edit Profil
+          </Button>
+        )
+      )}
+      onLogout={handleLogout}
+    >
+      <section className="rounded-[1.75rem] border border-surface-200 bg-white p-6 shadow-soft sm:p-8">
+        <div className="flex flex-col gap-4 border-b border-surface-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="eyebrow">Personal information</p>
+            <h2 className="heading-section mt-3">Detail Profil</h2>
+          </div>
+          <Badge variant={editing ? 'primary' : 'neutral'} className="justify-center px-4 py-2 text-sm">
+            {editing ? 'Mode edit aktif' : 'Mode lihat'}
+          </Badge>
+        </div>
+
+        <div className="mt-6 grid gap-5 md:grid-cols-2">
+          <ProfileField label="Nama Lengkap" icon={UserRound}>
+            <Input
+              value={form.nama}
+              onChange={(event) => setForm((current) => ({ ...current, nama: event.target.value }))}
+              disabled={!editing}
+              className="pl-11 pr-4 disabled:border-surface-200 disabled:bg-surface-50 disabled:text-ink-600"
+              placeholder="Nama lengkap"
+            />
+          </ProfileField>
+
+          <ProfileField label="Email" icon={Mail}>
+            <Input
+              value={user?.email || ''}
+              disabled
+              className="pl-11 pr-4 disabled:border-surface-200 disabled:bg-surface-50 disabled:text-ink-600"
+            />
+          </ProfileField>
+
+          <ProfileField label="Nomor Telepon" icon={Phone}>
+            <Input
+              value={form.no_telepon}
+              onChange={(event) => setForm((current) => ({ ...current, no_telepon: event.target.value }))}
+              disabled={!editing}
+              className="pl-11 pr-4 disabled:border-surface-200 disabled:bg-surface-50 disabled:text-ink-600"
+              placeholder="08xxxxxxxxxx"
+            />
+          </ProfileField>
+
+          <div className="rounded-[1.5rem] border border-surface-200 bg-[linear-gradient(180deg,#ffffff_0%,#fcf8f7_100%)] p-5">
+            <p className="text-sm font-bold text-ink-900">Ringkasan akun</p>
+            <div className="mt-4 space-y-3 text-sm text-ink-600">
+              <SummaryRow label="Status akun" value="Aktif" />
+              <SummaryRow label="Role" value={user?.role === 'admin' ? 'Admin' : 'Customer'} />
+              <SummaryRow label="Metode masuk" value={user?.avatar ? 'Google' : 'Email / password'} />
             </div>
           </div>
+
+          <ProfileField label="Alamat" icon={MapPin} className="md:col-span-2" multiline>
+            <Input
+              as="textarea"
+              rows={5}
+              value={form.alamat}
+              onChange={(event) => setForm((current) => ({ ...current, alamat: event.target.value }))}
+              disabled={!editing}
+              className="min-h-[9rem] resize-y pl-11 pr-4 pt-4 disabled:border-surface-200 disabled:bg-surface-50 disabled:text-ink-600"
+              placeholder="Alamat lengkap pengiriman"
+            />
+          </ProfileField>
         </div>
-      </div>
+      </section>
+    </AccountShell>
+  )
+}
+
+function SummaryRow({ label, value }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span>{label}</span>
+      <span className="font-semibold text-ink-900">{value}</span>
     </div>
   )
 }
- 
- 
