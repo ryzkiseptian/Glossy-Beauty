@@ -1,12 +1,9 @@
-// FILE: src/components/ProtectedRoute.jsx
-
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
 import { PageLoader } from './ui/PageState'
 
 export default function ProtectedRoute({ allowedRoles = null }) {
   const hydrated = useAuthStore(s => s.hydrated)
-  const token    = useAuthStore(s => s.token)
   const user     = useAuthStore(s => s.user)
   const location = useLocation()
 
@@ -14,8 +11,7 @@ export default function ProtectedRoute({ allowedRoles = null }) {
     return <PageLoader label="Memeriksa sesi akun..." />
   }
 
-  if (!token) {
-    // Simpan halaman yang dituju, supaya setelah login bisa redirect balik
+  if (!user) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 

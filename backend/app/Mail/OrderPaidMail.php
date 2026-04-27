@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Mail;
+
+use App\Models\Order;
+use App\Support\PaymentChannelLabel;
+use Illuminate\Bus\Queueable;
+use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Content;
+use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Queue\SerializesModels;
+
+class OrderPaidMail extends Mailable
+{
+    use Queueable, SerializesModels;
+
+    public function __construct(
+        public Order $order
+    ) {
+    }
+
+    public function envelope(): Envelope
+    {
+        return new Envelope(
+            subject: 'Pembayaran berhasil - ' . $this->order->order_number,
+        );
+    }
+
+    public function content(): Content
+    {
+        $frontendUrl = rtrim((string) env('FRONTEND_URL', 'http://127.0.0.1:5173'), '/');
+        $payment = $this->order->latestPayment;
+
+        return new Content(
+            view: 'emails.orders.paid',
+            with: [
+                'order' => $this->order,
+                'gatewayLabel' => PaymentChannelLabel::gateway($this->order),
+                'channelLabel' => PaymentChannelLabel::channel($payment, $this->order),
+                'orderUrl' => $frontendUrl . '/pesanan/' . $this->order->order_number,
+            ],
+        );
+    }
+}

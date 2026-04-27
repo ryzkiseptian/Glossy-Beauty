@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import { cn } from '../../utils/cn'
 
 const VARIANTS = {
@@ -8,18 +9,18 @@ const VARIANTS = {
 }
 
 export default function SurfaceCard({
-  as: Component = 'div',
+  as = 'div',
   variant = 'default',
   className = '',
   children,
   ...props
 }) {
-  return (
-    <Component
-      className={cn('overflow-hidden', VARIANTS[variant] || VARIANTS.default, className)}
-      {...props}
-    >
-      {children}
-    </Component>
+  return createElement(
+    as,
+    {
+      className: cn('overflow-hidden', VARIANTS[variant] || VARIANTS.default, className),
+      ...props,
+    },
+    children
   )
 }

@@ -25,4 +25,9 @@ class ShippingMethod extends Model
     {
         return $this->hasMany(ShippingRate::class);
     }
+
+    public function rules(): HasMany
+    {
+        return $this->hasMany(ShippingRateRule::class, 'shipping_method_id');
+    }
 }

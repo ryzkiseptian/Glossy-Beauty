@@ -1,14 +1,9 @@
 <?php
-// ============================================================
-// FILE: app/Models/User.php
-// REPLACE seluruh isi file ini
-// Kolom: id, name, email, google_id, avatar, password, timestamps
-// Support: Login biasa + Google OAuth
-// ============================================================
 
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -27,13 +22,17 @@ protected $fillable = [
     'avatar',
     'no_telepon',
     'alamat',
+    'kota',
+    'kode_pos',
+    'kecamatan',
+    'kelurahan',
     'role',
 ];
 
     protected $hidden = [
         'password',
         'remember_token',
-        'google_id',        
+        'google_id',
     ];
 
     protected function casts(): array
@@ -47,5 +46,10 @@ protected $fillable = [
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
+    }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
     }
 }

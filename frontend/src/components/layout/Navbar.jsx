@@ -1,4 +1,4 @@
-import { createContext, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -14,14 +14,6 @@ import { logout } from '../../services/auth'
 import { FEATURED_BRANDS, QUICK_NAV_LINKS, SITE_CATEGORIES } from './siteContent'
 import { cn } from '../../utils/cn'
 import BrandLogo from '../ui/BrandLogo'
-
-export const NAVBAR_THEMES = {
-  light: {
-    line: '#fde1eb',
-  },
-}
-
-export const ThemeContext = createContext({ theme: 'light', setTheme: () => {} })
 
 export default function Navbar() {
   const location = useLocation()
@@ -48,16 +40,16 @@ export default function Navbar() {
   }, [user])
 
   useEffect(() => {
-    setMobileMenuOpen(false)
-    setMobileSearchOpen(false)
-  }, [location.pathname, location.search])
-
-  useEffect(() => {
     document.body.style.overflow = mobileMenuOpen ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
   }, [mobileMenuOpen])
+
+  const closeMobileUi = () => {
+    setMobileMenuOpen(false)
+    setMobileSearchOpen(false)
+  }
 
   const handleSearch = (event) => {
     event.preventDefault()
@@ -65,13 +57,15 @@ export default function Navbar() {
     if (!value) return
     navigate(`/katalog?q=${encodeURIComponent(value)}`)
     setQuery('')
-    setMobileSearchOpen(false)
+    closeMobileUi()
   }
 
   const handleLogout = async () => {
     try {
       await logout()
-    } catch {}
+    } catch (error) {
+      console.error('[Navbar][logout]', error)
+    }
 
     clearAuth()
     navigate('/')
@@ -87,7 +81,7 @@ export default function Navbar() {
       <div className="bg-brand-500">
         <div className="mx-auto flex max-w-app items-center justify-between gap-4 px-4 py-2 text-white sm:px-6 lg:px-8">
           <p className="text-xs font-semibold sm:text-sm">
-            Gratis ongkir min. Rp 99.000 buat beauty picks favoritmu. Checkout sebelum kehabisan.
+            Gratis ongkir min. Rp 99.000 untuk produk pilihanmu.
           </p>
           <div className="hidden items-center gap-4 text-xs font-medium text-white/90 lg:flex">
             <Link to="/katalog" className="transition hover:text-white">Lihat katalog</Link>
@@ -155,7 +149,7 @@ export default function Navbar() {
                       {user.name?.split(' ')[0] || 'Pengguna'}
                     </p>
                     <p className="text-xs text-ink-500">
-                      {user.role === 'admin' ? 'Akses admin' : 'Member'}
+                      {user.role === 'admin' ? 'Mode admin' : 'Member'}
                     </p>
                   </div>
                   {user.role === 'admin' && (
@@ -272,12 +266,13 @@ export default function Navbar() {
 
               <DrawerSection title="Menu Cepat">
                 {quickLinks.map((item) => (
-                  <Link
-                    key={item.href}
-                    to={item.href}
-                    className="block rounded-2xl border border-surface-200 px-4 py-3 text-sm font-semibold text-ink-900"
-                  >
-                    {item.label}
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  onClick={closeMobileUi}
+                  className="block rounded-2xl border border-surface-200 px-4 py-3 text-sm font-semibold text-ink-900"
+                >
+                  {item.label}
                   </Link>
                 ))}
               </DrawerSection>
@@ -288,6 +283,7 @@ export default function Navbar() {
                     <Link
                       key={item.id}
                       to={item.href}
+                      onClick={closeMobileUi}
                       className="rounded-full border border-surface-200 bg-surface-50 px-3 py-2 text-xs font-semibold text-brand-600"
                     >
                       {item.label}
@@ -302,6 +298,7 @@ export default function Navbar() {
                     <Link
                       key={brand.label}
                       to={brand.href}
+                      onClick={closeMobileUi}
                       className="rounded-full border border-surface-200 bg-white px-3 py-2 text-xs font-semibold text-ink-700"
                     >
                       {brand.label}
@@ -316,10 +313,11 @@ export default function Navbar() {
                 {user.role === 'admin' && (
                   <Link
                     to="/admin/dashboard"
+                    onClick={closeMobileUi}
                     className="mb-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-surface-100 px-5 py-3 text-sm font-semibold text-brand-600"
                   >
                     <LayoutDashboard size={16} />
-                    Dashboard Admin
+                    Panel admin
                   </Link>
                 )}
                 <button
@@ -346,14 +344,14 @@ function SearchForm({ query, setQuery, onSubmit }) {
         type="text"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Cari cushion, lip, mascara, atau brand favorit..."
+        placeholder="Cari cushion, lip, mascara, atau brand"
         className="w-full rounded-full border border-surface-200 bg-surface-50 py-3 pl-11 pr-28 text-sm text-ink-900 outline-none transition placeholder:text-ink-500 focus:border-brand-200 focus:ring-4 focus:ring-brand-100"
       />
       <button
         type="submit"
         className="absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-xs font-semibold text-white shadow-[0_12px_24px_rgba(180,84,108,0.18)] transition hover:bg-brand-600"
       >
-        Temukan
+        Cari
       </button>
     </form>
   )

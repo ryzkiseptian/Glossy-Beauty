@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, Sparkles } from 'lucide-react'
+import { AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react'
 import Button from './Button'
 import PageContainer from './PageContainer'
 import SurfaceCard from './SurfaceCard'
@@ -62,7 +62,7 @@ export function SuccessState({ title, description, children }) {
   return (
     <SurfaceCard className="mx-auto max-w-3xl px-8 py-12 text-center">
       <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-success-50 text-success-500">
-        <Sparkles size={32} />
+        <CheckCircle2 size={32} />
       </div>
       <h1 className="heading-display">{title}</h1>
       {description && <p className="body-muted mx-auto mt-4 max-w-2xl">{description}</p>}

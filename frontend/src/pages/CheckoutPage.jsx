@@ -9,16 +9,34 @@ import PageContainer from '../components/ui/PageContainer'
 import Button from '../components/ui/Button'
 import Input from '../components/ui/Input'
 import Badge from '../components/ui/Badge'
+import { EmptyState } from '../components/ui/PageState'
 import { resolveProductImage } from '../utils/productImageResolver'
+import { openMidtransPayment } from '../utils/openMidtransPayment'
 
 const formatRp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID')
+const formatKg = (grams) => `${(Number(grams || 0) / 1000).toFixed(2)} kg`
 
 const PAYMENTS = [
-  { value: 'transfer', label: 'Transfer Bank', detail: 'Konfirmasi lebih familiar untuk pengguna baru.' },
-  { value: 'midtrans', label: 'Midtrans (All Payment)', detail: 'Pilihan lengkap untuk kartu, VA, dan e-wallet.' },
-  { value: 'gopay', label: 'GoPay', detail: 'Cepat dipakai di perangkat mobile.' },
-  { value: 'ovo', label: 'OVO', detail: 'Alternatif dompet digital yang praktis.' },
-  { value: 'cod', label: 'COD', detail: 'Bayar saat barang diterima, tergantung area layanan.' },
+  {
+    value: 'midtrans',
+    label: 'Pilih metode bayar di Midtrans',
+    detail: 'Setelah lanjut, kamu bisa pilih QRIS, virtual account, kartu, atau e-wallet di halaman pembayaran.',
+  },
+]
+
+const VOUCHER_OPTIONS = [
+  {
+    code: 'GLOSSY5',
+    label: 'Diskon 5%',
+    detail: 'Potongan 5% untuk subtotal minimum Rp 50.000.',
+    minimumSubtotal: 50000,
+  },
+  {
+    code: 'GLOSSY10',
+    label: 'Diskon 10%',
+    detail: 'Potongan 10% untuk subtotal minimum Rp 100.000.',
+    minimumSubtotal: 100000,
+  },
 ]
 
 const STEP_META = [
@@ -26,6 +44,49 @@ const STEP_META = [
   { id: 2, label: 'Pengiriman', icon: Truck },
   { id: 3, label: 'Pembayaran', icon: CreditCard },
 ]
+
+const SHIPPING_SERVICE_PRIORITY = {
+  INST: 1,
+  SAME: 2,
+  SDS: 2,
+  YES: 3,
+  BEST: 3,
+  NEXT: 3,
+  KILAT: 3,
+  EZ: 4,
+  REG: 4,
+  OKE: 5,
+  ECO: 5,
+  CARGO: 6,
+}
+
+const SHIPPING_SERVICE_BADGES = {
+  INST: { label: 'Instant', variant: 'primary' },
+  SAME: { label: 'Same Day', variant: 'primary' },
+  SDS: { label: 'Same Day', variant: 'primary' },
+  YES: { label: 'Next Day', variant: 'success' },
+  BEST: { label: 'Next Day', variant: 'success' },
+  NEXT: { label: 'Next Day', variant: 'success' },
+  KILAT: { label: 'Express', variant: 'success' },
+  EZ: { label: 'Regular', variant: 'neutral' },
+  REG: { label: 'Regular', variant: 'neutral' },
+  OKE: { label: 'Hemat', variant: 'neutral' },
+  ECO: { label: 'Hemat', variant: 'neutral' },
+  CARGO: { label: 'Cargo', variant: 'danger' },
+}
+
+const getShippingPriority = (serviceCode) => SHIPPING_SERVICE_PRIORITY[serviceCode] ?? 99
+
+const getShippingBadge = (serviceCode) => SHIPPING_SERVICE_BADGES[serviceCode] || {
+  label: 'Layanan',
+  variant: 'neutral',
+}
+
+const getUniqueShippingBadges = (services) => (
+  [...new Map(
+    services.map((service) => [getShippingBadge(service.service_code).label, getShippingBadge(service.service_code)])
+  ).values()]
+)
 
 const toCheckoutProduct = (item) => ({
   nama_produk: item.nama_produk,
@@ -38,6 +99,16 @@ const toCheckoutShade = (item) => (
     : null
 )
 
+const buildCheckoutProfileDefaults = (user) => ({
+  nama_penerima: user?.nama || user?.name || '',
+  no_hp_penerima: user?.no_telepon || '',
+  alamat_kirim: user?.alamat || '',
+  kota: user?.kota || '',
+  kode_pos: user?.kode_pos || '',
+  kecamatan: user?.kecamatan || '',
+  kelurahan: user?.kelurahan || '',
+})
+
 export default function CheckoutPage() {
   const items = useCartStore((state) => state.items)
   const getTotal = useCartStore((state) => state.getTotal)
@@ -45,39 +116,118 @@ export default function CheckoutPage() {
   const user = useAuthStore((state) => state.user)
   const navigate = useNavigate()
 
-  const [form, setForm] = useState({
-    nama_penerima: user?.nama || '',
-    no_hp_penerima: user?.no_telepon || '',
-    alamat_kirim: '',
-    kota: '',
-    kode_pos: '',
-  })
+  const [form, setForm] = useState(() => buildCheckoutProfileDefaults(user))
   const [kurir, setKurir] = useState('')
   const [layanan, setLayanan] = useState(null)
-  const [metode, setMetode] = useState('')
+  const [metode, setMetode] = useState('midtrans')
   const [voucher, setVoucher] = useState('')
   const [voucherApplied, setVoucherApplied] = useState(null)
+  const [voucherLoading, setVoucherLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [step, setStep] = useState(1)
   const [shippingZone, setShippingZone] = useState(null)
+  const [shippingLocality, setShippingLocality] = useState(null)
   const [shippingOptions, setShippingOptions] = useState([])
+  const [shippingPackage, setShippingPackage] = useState(null)
   const [shippingLoading, setShippingLoading] = useState(false)
 
   const subtotal = getTotal()
+  const hasItems = items.length > 0
   const ongkir = layanan?.price || 0
   const diskon = voucherApplied?.diskon || 0
   const total = subtotal + ongkir - diskon
+  const selectedVoucherRule = VOUCHER_OPTIONS.find((option) => option.code === voucher) || null
+  const voucherMinimumSubtotal = Number(
+    voucherApplied?.minimum_subtotal
+      ?? selectedVoucherRule?.minimumSubtotal
+      ?? 0
+  )
+  const voucherMeetsMinimum = voucherMinimumSubtotal <= 0 || subtotal >= voucherMinimumSubtotal
+
+  const isAddressStepComplete = () =>
+    Boolean(
+      form.nama_penerima.trim()
+      && form.alamat_kirim.trim()
+      && form.kota.trim()
+      && form.kecamatan.trim()
+      && form.kelurahan.trim()
+    )
+
+  const isShippingStepComplete = () =>
+    Boolean(isAddressStepComplete() && kurir && layanan)
+
+  const canAccessShippingStep = hasItems && isAddressStepComplete()
+  const canAccessPaymentStep = hasItems && isShippingStepComplete()
+  const supportsLocalExpress = shippingZone?.code === 'JABODETABEK'
+
+  const ensureStepAccess = (targetStep) => {
+    if (targetStep <= 1) {
+      setStep(1)
+      return true
+    }
+
+    if (!isAddressStepComplete()) {
+      toast.error('Lengkapi alamat pengiriman dulu sebelum lanjut.')
+      setStep(1)
+      return false
+    }
+
+    if (targetStep === 2) {
+      setStep(2)
+      return true
+    }
+
+    if (!isShippingStepComplete()) {
+      toast.error('Pilih pengiriman dulu sebelum masuk ke pembayaran.')
+      setStep(2)
+      return false
+    }
+
+    setStep(3)
+    return true
+  }
 
   const handleVoucher = async () => {
-    if (!voucher) return
+    if (!voucher || voucherLoading) return
+    if (!voucherMeetsMinimum) {
+      toast.error(`Voucher ini berlaku untuk subtotal mulai ${formatRp(voucherMinimumSubtotal)}.`)
+      return
+    }
+
+    setVoucherLoading(true)
     try {
       const result = await applyVoucher(voucher, subtotal)
       setVoucherApplied(result)
-      toast.success(`Voucher berhasil! Hemat ${formatRp(result.diskon)}`)
+      toast.success(`Voucher berhasil diterapkan. Potongan ${formatRp(result.diskon || 0)}.`)
     } catch (error) {
       toast.error(error.response?.data?.message || 'Voucher tidak valid')
+    } finally {
+      setVoucherLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (!voucherApplied || !voucher) return
+
+    if (subtotal < Number(voucherApplied.minimum_subtotal || 0)) {
+      setVoucherApplied(null)
+      toast.error('Voucher dilepas karena subtotal berada di bawah minimum belanja.')
+    }
+  }, [subtotal, voucherApplied, voucher])
+
+  useEffect(() => {
+    const defaults = buildCheckoutProfileDefaults(user)
+
+    setForm((current) => ({
+      nama_penerima: current.nama_penerima || defaults.nama_penerima,
+      no_hp_penerima: current.no_hp_penerima || defaults.no_hp_penerima,
+      alamat_kirim: current.alamat_kirim || defaults.alamat_kirim,
+      kota: current.kota || defaults.kota,
+      kode_pos: current.kode_pos || defaults.kode_pos,
+      kecamatan: current.kecamatan || defaults.kecamatan,
+      kelurahan: current.kelurahan || defaults.kelurahan,
+    }))
+  }, [user])
 
   useEffect(() => {
     if (step !== 2 || !form.kota.trim()) {
@@ -92,13 +242,26 @@ export default function CheckoutPage() {
       try {
         const quote = await getShippingQuote({
           city: form.kota.trim(),
+          district: form.kecamatan.trim(),
+          subdistrict: form.kelurahan.trim(),
+          postalCode: form.kode_pos.trim(),
           subtotal,
+          items: items.map((item) => ({
+            productId: item.id_produk,
+            variantId: item.id_shade,
+            quantity: item.jumlah,
+          })),
         })
 
         if (cancelled) return
 
         setShippingZone(quote.zone)
+        setShippingLocality(quote.locality)
+        setShippingPackage(quote.package)
         setShippingOptions(quote.options)
+        setKurir((current) => (
+          current && quote.options.some((option) => option.courier_code === current) ? current : ''
+        ))
         setLayanan((current) => (
           current ? quote.options.find((option) => option.id === current.id) || null : null
         ))
@@ -106,7 +269,9 @@ export default function CheckoutPage() {
         if (!cancelled) {
           setShippingOptions([])
           setShippingZone(null)
-          toast.error(error.response?.data?.message || 'Opsi pengiriman belum tersedia')
+          setShippingLocality(null)
+          setShippingPackage(null)
+          toast.error(error.response?.data?.message || 'Opsi pengiriman belum tersedia.')
         }
       } finally {
         if (!cancelled) {
@@ -120,29 +285,48 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true
     }
-  }, [step, form.kota, subtotal])
+  }, [step, form.kota, form.kecamatan, form.kelurahan, form.kode_pos, subtotal, items])
 
-  const groupedShippingOptions = shippingOptions.reduce((groups, option) => {
-    const key = option.courier_code
-    const currentGroup = groups.find((group) => group.value === key)
+  const groupedShippingOptions = shippingOptions
+    .reduce((groups, option) => {
+      const key = option.courier_code
+      const currentGroup = groups.find((group) => group.value === key)
 
-    if (currentGroup) {
-      currentGroup.services.push(option)
+      if (currentGroup) {
+        currentGroup.services.push(option)
+        return groups
+      }
+
+      groups.push({
+        value: key,
+        label: option.courier_name,
+        services: [option],
+      })
+
       return groups
-    }
+    }, [])
+    .map((group) => ({
+      ...group,
+      services: [...group.services].sort((left, right) => {
+        const priorityGap = getShippingPriority(left.service_code) - getShippingPriority(right.service_code)
 
-    groups.push({
-      value: key,
-      label: option.courier_name,
-      services: [option],
+        if (priorityGap !== 0) return priorityGap
+
+        return Number(left.price) - Number(right.price)
+      }),
+    }))
+    .sort((left, right) => {
+      const leftPriority = Math.min(...left.services.map((service) => getShippingPriority(service.service_code)))
+      const rightPriority = Math.min(...right.services.map((service) => getShippingPriority(service.service_code)))
+
+      if (leftPriority !== rightPriority) return leftPriority - rightPriority
+
+      return left.label.localeCompare(right.label, 'id-ID')
     })
 
-    return groups
-  }, [])
-
   const goToShippingStep = () => {
-    if (!form.nama_penerima || !form.alamat_kirim || !form.kota) {
-      toast.error('Lengkapi data pengiriman')
+    if (!canAccessShippingStep) {
+      toast.error('Lengkapi alamat pengiriman dulu.')
       return
     }
 
@@ -150,16 +334,16 @@ export default function CheckoutPage() {
   }
 
   const handleCheckout = async () => {
-    if (!form.nama_penerima || !form.alamat_kirim || !form.kota) {
-      toast.error('Lengkapi data pengiriman')
+    if (!isAddressStepComplete()) {
+      toast.error('Lengkapi alamat pengiriman terlebih dahulu.')
       return
     }
-    if (!kurir || !layanan) {
-      toast.error('Pilih kurir dan layanan')
+    if (!isShippingStepComplete()) {
+      toast.error('Pilih kurir dan layanannya dulu.')
       return
     }
     if (!metode) {
-      toast.error('Pilih metode pembayaran')
+      toast.error('Metode pembayaran belum siap.')
       return
     }
 
@@ -176,22 +360,51 @@ export default function CheckoutPage() {
         voucher_kode: voucherApplied ? voucher : null,
         items: items.map((item) => ({
           id_produk: item.id_produk,
+          id_shade: item.id_shade,
           jumlah: item.jumlah,
           nama_shade: item.nama_shade,
         })),
       })
 
+      const isMidtrans = metode === 'midtrans'
+
       clearCart()
-      navigate(`/pesanan/${response.kode_pesanan}`)
+
+      if (!isMidtrans) {
+        navigate(`/pesanan/${response.kode_pesanan}`)
+        return
+      }
+
+      await openMidtransPayment({
+        orderId: response.kode_pesanan,
+        callbacks: {
+          onSuccess: () => {
+            toast.success('Pembayaran berhasil dikonfirmasi')
+            navigate(`/pesanan/${response.kode_pesanan}`)
+          },
+          onPending: () => {
+            toast.success('Pesanan berhasil dibuat. Lanjutkan pembayaran.')
+            navigate(`/pesanan/${response.kode_pesanan}`)
+          },
+          onError: () => {
+            toast.error('Pembayaran belum berhasil. Periksa kembali di detail pesanan.')
+            navigate(`/pesanan/${response.kode_pesanan}`)
+          },
+          onClose: () => {
+            toast('Pembayaran belum selesai. Lanjutkan dari detail pesanan.')
+            navigate(`/pesanan/${response.kode_pesanan}`)
+          },
+        },
+      })
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Checkout gagal')
+      toast.error(error.response?.data?.message || 'Checkout belum berhasil.')
     } finally {
       setLoading(false)
     }
   }
 
   const goToPaymentStep = () => {
-    if (!kurir || !layanan) {
+    if (!canAccessPaymentStep) {
       toast.error('Pilih kurir dan layanan')
       return
     }
@@ -199,15 +412,28 @@ export default function CheckoutPage() {
     setStep(3)
   }
 
+  if (!hasItems) {
+    return (
+      <div className="min-h-screen bg-[linear-gradient(180deg,#fcf8f7_0%,#fffdfc_30%,#f3ecea_100%)]">
+        <EmptyState
+          title="Checkout belum bisa dimulai"
+          description="Keranjang masih kosong. Tambahkan produk terlebih dahulu untuk melanjutkan checkout."
+          actionLabel="Kembali ke Keranjang"
+          actionTo="/keranjang"
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#fcf8f7_0%,#fffdfc_30%,#f3ecea_100%)] pb-16">
       <PageContainer className="pt-8">
         <section className="rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
           <div className="mb-8">
-            <p className="eyebrow mb-3">Checkout flow</p>
-            <h1 className="heading-display">Checkout yang lebih fokus dan terstruktur</h1>
+            <p className="eyebrow mb-3">Checkout</p>
+            <h1 className="heading-display">Lengkapi alamat, pengiriman, dan pembayaran</h1>
             <p className="body-muted mt-3 max-w-2xl">
-              Setiap langkah dibuat seperti e-commerce modern: jelas, ringan, dan memandu user sampai pembayaran.
+              Setiap langkah disusun agar checkout lebih jelas dan mudah diikuti.
             </p>
           </div>
 
@@ -216,16 +442,20 @@ export default function CheckoutPage() {
               const Icon = item.icon
               const active = step === item.id
               const completed = step > item.id
+              const locked = (item.id === 2 && !canAccessShippingStep) || (item.id === 3 && !canAccessPaymentStep)
 
               return (
                 <button
                   key={item.id}
                   type="button"
-                    onClick={() => setStep(item.id)}
-                    className={`flex items-center gap-4 rounded-[1.5rem] border p-4 text-left transition ${
-                      active
+                  disabled={locked}
+                  onClick={() => ensureStepAccess(item.id)}
+                  className={`flex items-center gap-4 rounded-[1.5rem] border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    active
                       ? 'border-brand-200 bg-brand-50 shadow-[0_16px_32px_rgba(180,84,108,0.12)]'
-                      : 'border-surface-200 bg-white hover:border-brand-200 hover:bg-surface-50/40'
+                      : locked
+                        ? 'border-surface-200 bg-surface-50/70'
+                        : 'border-surface-200 bg-white hover:border-brand-200 hover:bg-surface-50/40'
                   }`}
                 >
                   <div className={`flex h-12 w-12 items-center justify-center rounded-full ${
@@ -242,6 +472,11 @@ export default function CheckoutPage() {
                       Step {item.id}
                     </p>
                     <p className="mt-1 text-base font-bold text-ink-900">{item.label}</p>
+                    {locked && (
+                      <p className="mt-1 text-xs text-ink-500">
+                        {item.id === 2 ? 'Lengkapi alamat dulu' : 'Pilih pengiriman dulu'}
+                      </p>
+                    )}
                   </div>
                 </button>
               )
@@ -253,7 +488,7 @@ export default function CheckoutPage() {
               {step === 1 && (
                 <SurfaceCard
                   title="Alamat Pengiriman"
-                  description="Masukkan data pengiriman yang lengkap agar estimasi biaya dan kurir lebih akurat."
+                  description="Isi data pengiriman agar ongkir dan pilihan kurir ditampilkan dengan lebih akurat. Jika profil sudah terisi, data akan digunakan sebagai awal."
                 >
                   <div className="grid gap-4 md:grid-cols-2">
                     <Field label="Nama Penerima">
@@ -284,7 +519,7 @@ export default function CheckoutPage() {
                       <Input
                         value={form.kota}
                         onChange={(event) => setForm({ ...form, kota: event.target.value })}
-                        placeholder="Jakarta Selatan"
+                        placeholder="Bekasi"
                       />
                     </Field>
                     <Field label="Kode Pos">
@@ -294,25 +529,72 @@ export default function CheckoutPage() {
                         placeholder="12345"
                       />
                     </Field>
+                    <Field label="Kecamatan">
+                      <Input
+                        value={form.kecamatan}
+                        onChange={(event) => setForm({ ...form, kecamatan: event.target.value })}
+                        placeholder="Bekasi Selatan"
+                      />
+                    </Field>
+                    <Field label="Kelurahan">
+                      <Input
+                        value={form.kelurahan}
+                        onChange={(event) => setForm({ ...form, kelurahan: event.target.value })}
+                        placeholder="Kayuringin Jaya"
+                      />
+                    </Field>
                   </div>
 
                   <div className="mt-6 flex justify-end">
-                    <Button onClick={goToShippingStep} size="lg">
-                      Lanjut ke Pengiriman
+                    <Button onClick={goToShippingStep} size="lg" disabled={!canAccessShippingStep}>
+                      Lanjut ke pengiriman
                     </Button>
                   </div>
+                  {!canAccessShippingStep && (
+                    <p className="mt-3 text-sm text-ink-500">
+                      Lengkapi nama penerima, alamat, kota, kecamatan, dan kelurahan untuk melanjutkan ke pengiriman.
+                    </p>
+                  )}
                 </SurfaceCard>
               )}
 
               {step === 2 && (
                 <SurfaceCard
                   title="Pilih Pengiriman"
-                  description="Bandingkan kurir dan service level dengan layout yang lebih mudah dipindai."
+                  description="Bandingkan kurir dan layanan yang tersedia sebelum memilih pengiriman."
                 >
                   <div className="mb-5 rounded-[1.25rem] border border-surface-200 bg-white px-4 py-3 text-sm text-ink-600">
                     <span className="font-semibold text-ink-900">Zona pengiriman:</span>{' '}
                     {shippingZone?.name || 'Menentukan zona...'}
                   </div>
+                  {shippingLocality && (
+                    <div className="mb-5 rounded-[1.25rem] border border-brand-100 bg-brand-50/70 px-4 py-3 text-sm text-ink-600">
+                      <span className="font-semibold text-ink-900">Area terdeteksi:</span>{' '}
+                      {shippingLocality.name}
+                      {shippingLocality.pricing_note && (
+                        <p className="mt-2 text-xs leading-6 text-ink-500">{shippingLocality.pricing_note}</p>
+                      )}
+                    </div>
+                  )}
+                  {shippingZone && (
+                    <p className="mb-5 text-sm text-ink-500">
+                      {supportsLocalExpress
+                        ? 'Same day dan instant hanya tersedia untuk Bekasi, Jakarta, dan area Jabodetabek sekitarnya.'
+                        : 'Untuk kota di luar Bekasi, Jakarta, dan Jabodetabek, yang tersedia hanya layanan reguler dan cargo.'}
+                    </p>
+                  )}
+                  {shippingPackage && (
+                    <div className="mb-5 rounded-[1.25rem] border border-surface-200 bg-surface-50/80 px-4 py-3 text-sm text-ink-600">
+                      <p className="font-semibold text-ink-900">Ringkasan paket</p>
+                      <p className="mt-2">
+                        {shippingPackage.item_count} item, bobot tagihan {formatKg(shippingPackage.chargeable_weight_grams)}
+                        {' '}({formatKg(shippingPackage.actual_weight_grams)} aktual)
+                      </p>
+                      <p className="mt-1 text-xs text-ink-500">
+                        Dimensi estimasi {shippingPackage.dimensions_cm?.length} x {shippingPackage.dimensions_cm?.width} x {shippingPackage.dimensions_cm?.height} cm
+                      </p>
+                    </div>
+                  )}
 
                   {shippingLoading ? (
                     <div className="grid gap-3">
@@ -328,6 +610,13 @@ export default function CheckoutPage() {
                   <div className="space-y-4">
                     {groupedShippingOptions.map((kurirItem) => (
                       <div key={kurirItem.value} className="rounded-[1.5rem] border border-surface-200 bg-white p-4">
+                        <div className="mb-3 flex flex-wrap gap-2">
+                          {getUniqueShippingBadges(kurirItem.services).map((badge) => (
+                            <Badge key={`${kurirItem.value}-${badge.label}`} variant={badge.variant}>
+                              {badge.label}
+                            </Badge>
+                          ))}
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
@@ -342,7 +631,7 @@ export default function CheckoutPage() {
                         >
                           <div>
                             <p className="text-base font-bold">{kurirItem.label}</p>
-                            <p className="text-sm text-ink-500">Pilih layanan terbaik untuk pesananmu</p>
+                            <p className="text-sm text-ink-500">Pilih layanan yang sesuai untuk pesanan ini</p>
                           </div>
                           {kurir === kurirItem.value && <Check size={18} />}
                         </button>
@@ -361,10 +650,20 @@ export default function CheckoutPage() {
                                 }`}
                               >
                                 <div>
-                                  <p className="text-sm font-bold text-ink-900">
-                                    {service.service_name} ({service.etd_label})
-                                  </p>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-sm font-bold text-ink-900">
+                                      {service.service_name} ({service.etd_label})
+                                    </p>
+                                    <Badge variant={getShippingBadge(service.service_code).variant}>
+                                      {getShippingBadge(service.service_code).label}
+                                    </Badge>
+                                  </div>
                                   <p className="mt-1 text-xs text-ink-500">{service.description}</p>
+                                  {service.price_context && (
+                                    <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.18em] text-ink-400">
+                                      Harga untuk area {service.price_context}
+                                    </p>
+                                  )}
                                 </div>
                                 <p className="font-display text-2xl font-bold text-brand-600">
                                   {service.price === 0 ? 'Gratis' : formatRp(service.price)}
@@ -380,19 +679,24 @@ export default function CheckoutPage() {
 
                   <div className="mt-6 flex flex-wrap justify-between gap-3">
                     <Button variant="secondary" size="lg" onClick={() => setStep(1)}>
-                      Kembali ke Alamat
+                      Kembali ke alamat
                     </Button>
-                    <Button size="lg" onClick={goToPaymentStep}>
-                      Lanjut ke Pembayaran
+                    <Button size="lg" onClick={goToPaymentStep} disabled={!canAccessPaymentStep}>
+                      Lanjut ke pembayaran
                     </Button>
                   </div>
+                  {!canAccessPaymentStep && (
+                    <p className="mt-3 text-sm text-ink-500">
+                      Pilih kurir dan satu layanan pengiriman dulu sebelum masuk ke pembayaran.
+                    </p>
+                  )}
                 </SurfaceCard>
               )}
 
               {step === 3 && (
                 <SurfaceCard
-                  title="Pembayaran & Voucher"
-                  description="Pilih metode bayar dengan informasi singkat agar user cepat mengambil keputusan."
+                  title="Pilih Pembayaran & Voucher"
+                  description="Setelah lanjut, kamu bisa pilih channel pembayaran yang tersedia di Midtrans."
                 >
                   <div className="space-y-3">
                     {PAYMENTS.map((payment) => (
@@ -409,6 +713,15 @@ export default function CheckoutPage() {
                         <div>
                           <p className="text-base font-bold text-ink-900">{payment.label}</p>
                           <p className="mt-1 text-sm text-ink-500">{payment.detail}</p>
+                          <p className="mt-3 text-xs font-bold uppercase tracking-[0.24em] text-brand-500">
+                            Diproses aman lewat Midtrans
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-ink-500">
+                            <span className="rounded-full bg-surface-100 px-3 py-1">QRIS</span>
+                            <span className="rounded-full bg-surface-100 px-3 py-1">Virtual Account</span>
+                            <span className="rounded-full bg-surface-100 px-3 py-1">Kartu</span>
+                            <span className="rounded-full bg-surface-100 px-3 py-1">E-Wallet</span>
+                          </div>
                         </div>
                         {metode === payment.value && (
                           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-500 text-white">
@@ -422,7 +735,39 @@ export default function CheckoutPage() {
                   <div className="mt-6 rounded-[1.5rem] border border-surface-200 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(252,248,247,0.92))] p-5">
                     <div className="mb-3 flex items-center gap-2">
                       <Tag size={16} className="text-brand-600" />
-                      <p className="text-sm font-bold text-ink-900">Voucher / Promo</p>
+                      <p className="text-sm font-bold text-ink-900">Voucher / promo</p>
+                    </div>
+
+                    <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                      {VOUCHER_OPTIONS.map((option) => {
+                        const active = voucher === option.code || voucherApplied?.code === option.code
+
+                        return (
+                          <button
+                            key={option.code}
+                            type="button"
+                            onClick={() => {
+                              if (voucherApplied) return
+                              if (subtotal < option.minimumSubtotal) {
+                                toast.error(`${option.code} berlaku untuk minimum belanja ${formatRp(option.minimumSubtotal)}.`)
+                                return
+                              }
+                              setVoucher(option.code)
+                            }}
+                            className={`rounded-[1.25rem] border px-4 py-4 text-left transition ${
+                              active
+                                ? 'border-brand-200 bg-brand-50 shadow-[0_12px_24px_rgba(180,84,108,0.08)]'
+                                : 'border-surface-200 bg-white hover:border-brand-200 hover:bg-surface-50/50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-sm font-bold text-ink-900">{option.label}</p>
+                              <Badge variant={active ? 'primary' : 'neutral'}>{option.code}</Badge>
+                            </div>
+                            <p className="mt-2 text-sm leading-6 text-ink-600">{option.detail}</p>
+                          </button>
+                        )
+                      })}
                     </div>
 
                     <div className="flex flex-col gap-3 sm:flex-row">
@@ -435,28 +780,44 @@ export default function CheckoutPage() {
                       />
                       <Button
                         variant={voucherApplied ? 'secondary' : 'primary'}
+                        disabled={voucherLoading || Boolean(voucher && !voucherMeetsMinimum)}
                         onClick={voucherApplied ? () => {
                           setVoucherApplied(null)
                           setVoucher('')
                         } : handleVoucher}
                       >
-                        {voucherApplied ? 'Hapus Voucher' : 'Pakai Voucher'}
+                        {voucherApplied ? 'Hapus voucher' : voucherLoading ? 'Memeriksa...' : 'Pakai voucher'}
                       </Button>
                     </div>
 
-                    {voucherApplied && (
-                      <p className="mt-3 text-sm font-semibold text-emerald-600">
-                        Voucher aktif: {voucherApplied.nama_voucher} — hemat {formatRp(voucherApplied.diskon)}
+                    <p className="mt-3 text-xs leading-6 text-ink-500">
+                      Voucher hanya berlaku untuk subtotal produk. Ongkir tidak termasuk dalam potongan.
+                    </p>
+
+                    {voucher && !voucherMeetsMinimum && (
+                      <p className="mt-2 text-xs font-semibold text-rose-600">
+                        {voucher} belum bisa dipakai. Minimum belanja {formatRp(voucherMinimumSubtotal)}.
                       </p>
+                    )}
+
+                    {voucherApplied && (
+                      <div className="mt-4 rounded-[1.25rem] border border-emerald-200 bg-emerald-50 px-4 py-3">
+                        <p className="text-sm font-semibold text-emerald-700">
+                          Voucher aktif: {voucherApplied.nama_voucher} - potongan {formatRp(voucherApplied.diskon)}
+                        </p>
+                        <p className="mt-1 text-xs text-emerald-700/80">
+                          {voucherApplied.deskripsi || `Diskon ${voucherApplied.persentase}% diterapkan ke subtotal pesanan.`}
+                        </p>
+                      </div>
                     )}
                   </div>
 
                   <div className="mt-6 flex flex-wrap justify-between gap-3">
                     <Button variant="secondary" size="lg" onClick={() => setStep(2)}>
-                      Kembali ke Pengiriman
+                      Kembali ke pengiriman
                     </Button>
                     <Button size="lg" onClick={handleCheckout} disabled={loading}>
-                      {loading ? 'Memproses...' : `Bayar ${formatRp(total)}`}
+                      {loading ? 'Memproses...' : `Lanjut bayar ${formatRp(total)}`}
                     </Button>
                   </div>
                 </SurfaceCard>
@@ -464,8 +825,8 @@ export default function CheckoutPage() {
             </div>
 
             <aside className="rounded-[1.75rem] border border-surface-200 bg-surface-50 p-5 shadow-soft lg:sticky lg:top-24">
-              <p className="eyebrow mb-3">Order review</p>
-              <h2 className="heading-section text-[1.7rem]">Ringkasan Belanja</h2>
+              <p className="eyebrow mb-3">Ringkasan</p>
+              <h2 className="heading-section text-[1.7rem]">Ringkasan belanja</h2>
 
               <div className="mt-5 space-y-3">
                 {items.map((item) => {
@@ -498,7 +859,7 @@ export default function CheckoutPage() {
 
               <div className="mt-5 space-y-3 rounded-[1.5rem] border border-surface-200 bg-white p-5">
                 <SummaryRow label="Subtotal" value={formatRp(subtotal)} />
-                <SummaryRow label="Ongkir" value={ongkir ? formatRp(ongkir) : '-'} />
+                <SummaryRow label="Ongkir" value={layanan ? (ongkir ? formatRp(ongkir) : 'Gratis') : 'Pilih layanan'} />
                 <SummaryRow
                   label="Diskon"
                   value={diskon ? `-${formatRp(diskon)}` : '-'}
@@ -514,6 +875,11 @@ export default function CheckoutPage() {
               <Badge variant="neutral" className="mt-4 w-full justify-center py-2 text-sm">
                 Langkah {step} dari 3
               </Badge>
+              {shippingPackage && (
+                <p className="mt-4 text-center text-xs leading-6 text-ink-500">
+                  Total ongkir dihitung dari lokasi tujuan, kurir, bobot tagihan {formatKg(shippingPackage.chargeable_weight_grams)}, dan dimensi paket.
+                </p>
+              )}
             </aside>
           </div>
         </section>

@@ -1,18 +1,17 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   ChevronRight,
   Heart,
   Minus,
   Plus,
-  RotateCcw,
-  Share2,
-  Shield,
-  ShoppingCart,
-  Sparkles,
-  Star,
-  Truck,
+    RotateCcw,
+    Share2,
+    Shield,
+    ShoppingCart,
+    Star,
+    Truck,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { getProdukDetail } from '../services/produk'
@@ -31,19 +30,19 @@ const PRODUCT_BENEFITS = [
   {
     icon: Shield,
     title: 'Original & aman',
-    description: 'Dari brand yang familiar dan gampang dicek.',
+    description: 'Dari brand yang sudah dikenal dan mudah dicek.',
     accent: 'bg-emerald-100 text-emerald-600',
   },
   {
     icon: Truck,
     title: 'Packing aman',
-    description: 'Dikirim rapi biar sampai ready to use.',
+    description: 'Dikirim rapi biar sampai dalam kondisi siap dipakai.',
     accent: 'bg-brand-50 text-brand-600',
   },
   {
     icon: RotateCcw,
-    title: 'Bisa dibantu',
-    description: 'Ada bantuan kalau produk yang datang tidak sesuai.',
+    title: 'Kalau ada kendala, ada bantuan',
+    description: 'Kalau produk yang datang tidak sesuai, kamu tetap bisa dibantu.',
     accent: 'bg-sky-100 text-sky-600',
   },
 ]
@@ -51,13 +50,14 @@ const PRODUCT_BENEFITS = [
 export default function ProductDetailPage() {
   const { slug } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const addItem = useCartStore((state) => state.addItem)
-  const isLogin = useAuthStore((state) => state.isLoggedIn?.() ?? !!state.token)
+  const isLogin = useAuthStore((state) => state.isLoggedIn?.() ?? !!state.user)
 
-  const [selectedShadeId, setSelectedShadeId] = useState(null)
-  const [qty, setQty] = useState(1)
+  const [selectedShadeState, setSelectedShadeState] = useState({ key: '', id: null })
+  const [qtyState, setQtyState] = useState({ key: '', value: 1 })
   const [activeTab, setActiveTab] = useState('deskripsi')
-  const [imageIndex, setImageIndex] = useState(0)
+  const [imageState, setImageState] = useState({ key: '', index: 0 })
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['produk-detail', slug],
@@ -70,15 +70,20 @@ export default function ProductDetailPage() {
   const shades = Array.isArray(produk?.shades)
     ? orderProductShades(produk?.nama_produk, produk.shades).filter(Boolean)
     : []
+  const productContextKey = String(produk?.id_produk || slug || 'product')
   const hasAnyShade = shades.length > 0
   const hasShadeOptions = shades.length > 1
+  const selectedShadeId = selectedShadeState.key === productContextKey ? selectedShadeState.id : null
   const selectedShade = shades.find((shade) => shade.id_shade === selectedShadeId) || shades[0] || null
+  const qty = qtyState.key === productContextKey ? qtyState.value : 1
   const displayPrice = selectedShade?.harga ?? produk?.harga ?? 0
   const displayStock = selectedShade?.stok ?? produk?.stok ?? 0
   const isAvailable = displayStock > 0
   const imageCandidates = resolveProductImageCandidates(produk, selectedShade)
   const galleryImages = [...new Set(imageCandidates)].filter(Boolean)
   const thumbnailImages = galleryImages.slice(0, 4)
+  const imageContextKey = `${productContextKey}:${selectedShade?.id_shade || 'default'}`
+  const imageIndex = imageState.key === imageContextKey ? imageState.index : 0
   const safeImageIndex = Math.min(imageIndex, Math.max(galleryImages.length - 1, 0))
   const imageSrc = galleryImages[safeImageIndex] || FALLBACK_PRODUCT_IMAGE
   const ulasan = Array.isArray(produk?._raw?.reviews)
@@ -89,36 +94,26 @@ export default function ProductDetailPage() {
   const ratingCount = ulasan.length || produk?.total_ulasan || 0
   const avgRating = Number(produk?._raw?.average_rating ?? produk?.rating ?? 0)
 
-  useEffect(() => {
-    setSelectedShadeId(shades[0]?.id_shade ?? null)
-    setQty(1)
-  }, [produk?.id_produk])
-
-  useEffect(() => {
-    setImageIndex(0)
-  }, [produk?.id_produk, selectedShadeId])
-
-  useEffect(() => {
-    if (imageIndex > Math.max(galleryImages.length - 1, 0)) {
-      setImageIndex(0)
-    }
-  }, [galleryImages.length, imageIndex])
-
   const handleImageError = () => {
-    setImageIndex((current) => {
-      if (current < galleryImages.length - 1) return current + 1
-      return current
+    setImageState((current) => {
+      const currentIndex = current.key === imageContextKey ? current.index : 0
+      const nextIndex = currentIndex < galleryImages.length - 1 ? currentIndex + 1 : currentIndex
+
+      return {
+        key: imageContextKey,
+        index: nextIndex,
+      }
     })
   }
 
   const ensurePurchaseReady = () => {
     if (!isLogin) {
-      navigate('/login')
+      navigate('/login', { state: { from: location } })
       return false
     }
 
     if (hasShadeOptions && !selectedShade) {
-      toast.error('Pilih shade dulu sebelum checkout.')
+      toast.error('Pilih shade dulu sebelum lanjut checkout.')
       return false
     }
 
@@ -175,12 +170,12 @@ export default function ProductDetailPage() {
   if (error || !produk) {
     return (
       <div className="px-4 py-20 text-center sm:px-6 lg:px-8">
-        <p className="text-lg text-ink-500">Produk ini belum tersedia</p>
+        <p className="text-lg text-ink-500">Produk ini belum tersedia sekarang</p>
         <Link
           to="/katalog"
           className="mt-5 inline-flex rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600"
         >
-          Balik ke Katalog
+          Balik ke katalog
         </Link>
       </div>
     )
@@ -247,7 +242,7 @@ export default function ProductDetailPage() {
                     <button
                       key={`${image}-${index}`}
                       type="button"
-                      onClick={() => setImageIndex(index)}
+                      onClick={() => setImageState({ key: imageContextKey, index })}
                       className={`overflow-hidden rounded-[1.2rem] border p-3 transition ${
                         safeImageIndex === index
                           ? 'border-brand-200 bg-brand-50 shadow-[0_12px_24px_rgba(180,84,108,0.12)]'
@@ -274,7 +269,7 @@ export default function ProductDetailPage() {
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="inline-flex rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.22em] text-brand-600">
-                    Lagi Banyak Dicari
+                    Lagi banyak dicari
                   </span>
                   <span className="inline-flex rounded-full border border-surface-200 bg-white px-3 py-1 text-[11px] font-semibold text-ink-700">
                     {produk.kategori?.nama_kategori || 'Kosmetik'}
@@ -286,7 +281,7 @@ export default function ProductDetailPage() {
                   className="inline-flex items-center gap-2 rounded-full border border-surface-200 bg-white px-4 py-2 text-sm font-semibold text-brand-600 transition hover:bg-surface-50"
                 >
                   <Share2 size={16} />
-                  Bagikan Produk
+                  Bagikan
                 </button>
               </div>
 
@@ -313,7 +308,7 @@ export default function ProductDetailPage() {
 
               <div className="mt-6 rounded-[1.75rem] border border-surface-200 bg-[linear-gradient(135deg,rgba(248,242,243,0.95),rgba(255,255,255,0.98))] p-5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">
-                  Harga terpilih
+                  Harga yang dipilih
                 </p>
                 <div className="mt-3 flex flex-wrap items-end gap-3">
                   <p className="price-display text-4xl">
@@ -355,13 +350,13 @@ export default function ProductDetailPage() {
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <p className="text-sm font-bold text-ink-900">
-                      {hasShadeOptions ? 'Pilih Shade' : 'Pilihan Produk'}
+                      {hasShadeOptions ? 'Pilih shade' : 'Pilihan produk'}
                     </p>
                     <p className="mt-1 text-xs text-ink-500">
                       {hasShadeOptions
                         ? `${shades.length} shade siap dipilih`
                         : hasAnyShade
-                          ? 'Produk ini punya 1 shade default dan langsung siap dibeli.'
+                          ? 'Produk ini punya 1 shade utama dan langsung siap dibeli.'
                           : 'Produk ini dijual tanpa pilihan shade tambahan.'}
                     </p>
                   </div>
@@ -382,7 +377,10 @@ export default function ProductDetailPage() {
                         <button
                           key={shade.id_shade}
                           type="button"
-                          onClick={() => setSelectedShadeId(shade.id_shade)}
+                          onClick={() => {
+                            setSelectedShadeState({ key: productContextKey, id: shade.id_shade })
+                            setQtyState({ key: productContextKey, value: 1 })
+                          }}
                           className={`rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${
                             active
                               ? 'border-brand-200 bg-brand-50 text-brand-600 shadow-[0_12px_24px_rgba(180,84,108,0.14)]'
@@ -397,8 +395,8 @@ export default function ProductDetailPage() {
                 ) : (
                   <div className="body-muted rounded-[1.25rem] border border-dashed border-brand-200 bg-brand-50/60 px-4 py-4">
                     {hasAnyShade
-                      ? `Shade ${selectedShade?.nama_shade || 'default'} langsung dipakai sebagai pilihan utama. Stok dan harga di atas sudah jadi acuan final.`
-                      : 'Produk ini langsung bisa dibeli tanpa memilih shade. Stok dan harga di atas sudah jadi acuan final.'}
+                      ? `Shade ${selectedShade?.nama_shade || 'default'} dipilih sebagai default. Stok dan harga di atas menjadi acuan pesanan.`
+                        : 'Produk ini dapat langsung dibeli tanpa memilih shade. Stok dan harga di atas menjadi acuan pesanan.'}
                   </div>
                 )}
               </div>
@@ -406,11 +404,14 @@ export default function ProductDetailPage() {
               <div className="mt-6 rounded-[1.6rem] border border-surface-200 bg-white p-5 shadow-soft">
                 <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                   <div>
-                    <p className="mb-2 text-sm font-bold text-ink-900">Atur jumlah</p>
+                    <p className="mb-2 text-sm font-bold text-ink-900">Atur jumlahnya</p>
                     <div className="inline-flex items-center overflow-hidden rounded-full border border-surface-200 bg-surface-50/70 shadow-inner">
                       <button
                         type="button"
-                        onClick={() => setQty((value) => Math.max(1, value - 1))}
+                        onClick={() => setQtyState((current) => ({
+                          key: productContextKey,
+                          value: Math.max(1, current.key === productContextKey ? current.value - 1 : 1),
+                        }))}
                         disabled={!isAvailable}
                         className="flex h-11 w-11 items-center justify-center text-brand-600 transition hover:bg-surface-100"
                       >
@@ -419,7 +420,10 @@ export default function ProductDetailPage() {
                       <span className="w-14 text-center text-base font-bold text-ink-900">{qty}</span>
                       <button
                         type="button"
-                        onClick={() => setQty((value) => Math.min(displayStock, value + 1))}
+                        onClick={() => setQtyState((current) => ({
+                          key: productContextKey,
+                          value: Math.min(displayStock, current.key === productContextKey ? current.value + 1 : 2),
+                        }))}
                         disabled={!isAvailable}
                         className="flex h-11 w-11 items-center justify-center text-brand-600 transition hover:bg-surface-100"
                       >
@@ -440,7 +444,7 @@ export default function ProductDetailPage() {
                       }`}
                     >
                       <ShoppingCart size={16} />
-                      Masukin ke Keranjang
+                      Masuk ke keranjang
                     </button>
 
                     <button
@@ -453,7 +457,7 @@ export default function ProductDetailPage() {
                           : 'bg-brand-500 text-white shadow-[0_16px_30px_rgba(180,84,108,0.24)] hover:-translate-y-0.5 hover:bg-brand-600'
                       }`}
                     >
-                      Checkout Sekarang
+                      Checkout sekarang
                     </button>
                   </div>
                 </div>
@@ -512,7 +516,7 @@ export default function ProductDetailPage() {
                 { label: 'Brand', value: produk.brand?.nama_brand || 'Tanpa brand' },
                 {
                   label: 'Pilihan shade',
-                  value: hasShadeOptions ? `${shades.length} opsi` : hasAnyShade ? '1 shade default' : 'Tidak ada',
+                  value: hasShadeOptions ? `${shades.length} opsi` : hasAnyShade ? '1 shade utama' : 'Tidak ada',
                 },
                 { label: 'Stok aktif', value: `${displayStock}` },
               ].map((item) => (
@@ -534,15 +538,15 @@ export default function ProductDetailPage() {
           <section className="mt-8 overflow-hidden rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p className="eyebrow mb-3">Pilihan Serupa</p>
-                <h2 className="heading-section text-[1.7rem]">Produk lain yang worth dicoba</h2>
+                <p className="eyebrow mb-3">Pilihan serupa</p>
+                  <h2 className="heading-section text-[1.7rem]">Produk lain yang bisa kamu lihat</h2>
               </div>
 
               <Link
                 to={`/katalog?kategori=${produk.kategori?.slug || ''}`}
                 className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-600 transition hover:bg-brand-100"
               >
-                Lihat Kategori
+                Lihat kategori
                 <ChevronRight size={15} />
               </Link>
             </div>
@@ -551,15 +555,15 @@ export default function ProductDetailPage() {
           </section>
         )}
 
-        {ulasan.length > 0 && (
-          <section className="mt-8 overflow-hidden rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
-            <div className="mb-6 flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-100 text-brand-600">
-                <Sparkles size={18} />
-              </div>
-              <div>
-                <p className="eyebrow">Ulasan</p>
-                <h2 className="heading-section mt-3 text-[1.7rem]">Review singkat dari pembeli</h2>
+          {ulasan.length > 0 && (
+            <section className="mt-8 overflow-hidden rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-100 text-brand-600">
+                  <Star size={18} />
+                </div>
+                <div>
+                  <p className="eyebrow">Ulasan</p>
+                <h2 className="heading-section mt-3 text-[1.7rem]">Cerita singkat dari pembeli</h2>
               </div>
             </div>
 
@@ -584,7 +588,7 @@ export default function ProductDetailPage() {
                     </div>
                   </div>
                   <p className="body-muted">
-                    {review.comment || review.komentar || 'Produknya nyaman dipakai dan tampilannya sesuai ekspektasi.'}
+                    {review.comment || review.komentar || 'Produknya nyaman dipakai dan hasilnya sesuai ekspektasi.'}
                   </p>
                 </div>
               ))}

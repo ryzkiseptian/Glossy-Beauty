@@ -3,9 +3,9 @@ export const SITE_BRAND = {
   subName: 'Beauty',
   fullName: 'Glossy Beauty',
   logoPath: '/images/Brand/logo-beautyglossy.png',
-  tagline: 'Unapologetic Beauty',
+  tagline: 'Refined Beauty',
   shortDescription:
-    'Pilihan makeup dan skincare yang gampang dicari, gampang dipilih, dan siap kamu checkout tanpa ribet.',
+    'Kurasi makeup dan skincare yang memudahkan pilihan, dari pencarian hingga checkout.',
 }
 
 export const SITE_CATEGORIES = [

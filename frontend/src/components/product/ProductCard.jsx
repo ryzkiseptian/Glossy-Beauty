@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Heart, ShoppingCart } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -18,9 +18,9 @@ export default function ProductCard({ produk }) {
   const [wished, setWished] = useState(false)
   const [adding, setAdding] = useState(false)
   const [selectedShadeId, setSelectedShadeId] = useState(null)
-  const [imageIndex, setImageIndex] = useState(0)
+  const [imageState, setImageState] = useState({ key: '', index: 0 })
   const addItem = useCartStore((state) => state.addItem)
-  const isLogin = useAuthStore((state) => state.isLoggedIn?.() ?? !!state.token)
+  const isLogin = useAuthStore((state) => state.isLoggedIn?.() ?? !!state.user)
 
   const shades = Array.isArray(produk?.shades || produk?.shade_produk)
     ? orderProductShades(produk?.nama_produk, produk?.shades || produk?.shade_produk).filter(Boolean)
@@ -31,15 +31,9 @@ export default function ProductCard({ produk }) {
   const displayPrice = selectedShade?.harga ?? produk?.harga ?? 0
   const displayStock = selectedShade?.stok ?? produk?.stok ?? 0
   const imageCandidates = resolveProductImageCandidates(produk, selectedShade)
+  const imageContextKey = `${produk?.id_produk || 'product'}:${selectedShade?.id_shade || 'default'}`
+  const imageIndex = imageState.key === imageContextKey ? imageState.index : 0
   const imageSrc = imageCandidates[imageIndex] || FALLBACK_PRODUCT_IMAGE
-
-  useEffect(() => {
-    setSelectedShadeId(shades[0]?.id_shade ?? null)
-  }, [produk?.id_produk])
-
-  useEffect(() => {
-    setImageIndex(0)
-  }, [produk?.id_produk, selectedShadeId])
 
   if (!produk) return null
 
@@ -47,10 +41,10 @@ export default function ProductCard({ produk }) {
     event.preventDefault()
     event.stopPropagation()
 
-    if (!isLogin) {
-      toast.error('Masuk dulu biar produk bisa masuk keranjang.')
-      return
-    }
+      if (!isLogin) {
+        toast.error('Login terlebih dahulu untuk menambahkan produk ke keranjang.')
+        return
+      }
 
     setAdding(true)
     addItem(
@@ -73,9 +67,15 @@ export default function ProductCard({ produk }) {
   }
 
   const handleImageError = () => {
-    setImageIndex((current) => (
-      current < imageCandidates.length - 1 ? current + 1 : current
-    ))
+    setImageState((current) => {
+      const currentIndex = current.key === imageContextKey ? current.index : 0
+      const nextIndex = currentIndex < imageCandidates.length - 1 ? currentIndex + 1 : currentIndex
+
+      return {
+        key: imageContextKey,
+        index: nextIndex,
+      }
+    })
   }
 
   return (
@@ -165,11 +165,11 @@ export default function ProductCard({ produk }) {
                 })}
               </div>
             ) : (
-              <p className="text-sm text-ink-500">
-                {hasAnyShade
-                  ? `Shade ${selectedShade?.nama_shade || 'default'} langsung dipakai.`
-                  : 'Tanpa shade, langsung siap dipilih.'}
-              </p>
+                <p className="text-sm text-ink-500">
+                  {hasAnyShade
+                    ? `Shade ${selectedShade?.nama_shade || 'default'} terpilih.`
+                    : 'Produk ini dapat dipilih tanpa shade.'}
+                </p>
             )}
           </div>
 
@@ -188,7 +188,7 @@ export default function ProductCard({ produk }) {
             className={`w-full ${displayStock === 0 ? 'pointer-events-none border-0 bg-surface-100 text-ink-500 shadow-none hover:translate-y-0 hover:shadow-none' : ''}`}
             iconLeft={<ShoppingCart size={15} />}
           >
-            {displayStock === 0 ? 'Stok Habis' : adding ? 'Sudah Masuk' : 'Masukin ke Keranjang'}
+            {displayStock === 0 ? 'Stok habis' : adding ? 'Sudah masuk' : 'Masuk ke keranjang'}
           </Button>
         </div>
       </article>

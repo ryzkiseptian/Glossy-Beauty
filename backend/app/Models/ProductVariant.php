@@ -19,6 +19,10 @@ class ProductVariant extends Model
         'image',
         'price',
         'stock',
+        'weight_grams',
+        'length_cm',
+        'width_cm',
+        'height_cm',
         'sort_order',
         'is_active',
     ];
@@ -28,6 +32,10 @@ class ProductVariant extends Model
     protected $casts = [
         'price' => 'decimal:2',
         'stock' => 'integer',
+        'weight_grams' => 'integer',
+        'length_cm' => 'decimal:2',
+        'width_cm' => 'decimal:2',
+        'height_cm' => 'decimal:2',
         'is_active' => 'boolean',
     ];
 

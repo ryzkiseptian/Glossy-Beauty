@@ -9,6 +9,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        $timestamp = now()->toDateTimeString();
+
         Schema::create('shipping_rates', function (Blueprint $table) {
             $table->id();
             $table->foreignId('shipping_method_id')->constrained()->cascadeOnDelete();
@@ -39,8 +41,8 @@ return new class extends Migration
                 seeded.etd_min_days,
                 seeded.etd_max_days,
                 1,
-                NOW(),
-                NOW()
+                '{$timestamp}',
+                '{$timestamp}'
             FROM (
                 SELECT 'JNE' AS method_code, 'REG' AS service_code, 'JABODETABEK' AS zone_code, 16000 AS price, 2 AS etd_min_days, 3 AS etd_max_days
                 UNION ALL SELECT 'JNE', 'REG', 'JAWA', 18000, 3, 4

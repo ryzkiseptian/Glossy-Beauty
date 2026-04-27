@@ -5,8 +5,57 @@ export const getAdminDashboard = async () => {
   return res.data
 }
 
+const mapAdminUser = (user) => ({
+  id: user.id,
+  name: user.name || '',
+  email: user.email || '',
+  role: user.role || 'user',
+  created_at: user.created_at || null,
+  _raw: user,
+})
+
 export const getAdminUsers = async (params = {}) => {
   const res = await api.get('/admin/users', { params })
+  const payload = res.data || {}
+  const items = Array.isArray(payload?.data) ? payload.data : []
+
+  return {
+    data: items.map(mapAdminUser),
+    total: payload.total || items.length,
+    current_page: payload.current_page || 1,
+    last_page: payload.last_page || 1,
+    per_page: payload.per_page || params.per_page || 10,
+  }
+}
+
+const normalizeAdminUserPayload = (payload = {}, { requirePassword = false } = {}) => {
+  const normalized = {
+    name: payload.name?.trim() || '',
+    email: payload.email?.trim() || '',
+    role: payload.role === 'admin' ? 'admin' : 'user',
+  }
+
+  const password = payload.password?.trim() || ''
+
+  if (requirePassword || password) {
+    normalized.password = password
+  }
+
+  return normalized
+}
+
+export const createAdminUser = async (payload) => {
+  const res = await api.post('/admin/users', normalizeAdminUserPayload(payload, { requirePassword: true }))
+  return mapAdminUser(res.data?.data)
+}
+
+export const updateAdminUser = async (id, payload) => {
+  const res = await api.put(`/admin/users/${id}`, normalizeAdminUserPayload(payload))
+  return mapAdminUser(res.data?.data)
+}
+
+export const deleteAdminUser = async (id) => {
+  const res = await api.delete(`/admin/users/${id}`)
   return res.data
 }
 
@@ -35,6 +84,10 @@ const mapAdminProduct = (product) => {
     has_variants: allVariantsCount > 0,
     has_active_variants: activeVariantsCount > 0,
     total_stock: Number(product.total_stock ?? product.stock ?? 0),
+    weight_grams: Number(product.weight_grams ?? 0),
+    length_cm: product.length_cm === null || product.length_cm === undefined ? null : Number(product.length_cm),
+    width_cm: product.width_cm === null || product.width_cm === undefined ? null : Number(product.width_cm),
+    height_cm: product.height_cm === null || product.height_cm === undefined ? null : Number(product.height_cm),
     variants: activeVariants.map(mapAdminVariant),
     _raw: product,
   }
@@ -48,6 +101,10 @@ const mapAdminVariant = (variant) => ({
   stock: Number(variant.stock ?? 0),
   price: variant.price === null || variant.price === undefined ? null : Number(variant.price),
   effective_price: Number(variant.effective_price ?? variant.price ?? 0),
+  weight_grams: Number(variant.weight_grams ?? 0),
+  length_cm: variant.length_cm === null || variant.length_cm === undefined ? null : Number(variant.length_cm),
+  width_cm: variant.width_cm === null || variant.width_cm === undefined ? null : Number(variant.width_cm),
+  height_cm: variant.height_cm === null || variant.height_cm === undefined ? null : Number(variant.height_cm),
   sku: variant.sku || '',
   is_active: Boolean(variant.is_active ?? true),
   _raw: variant,
@@ -62,6 +119,22 @@ const normalizeProductPayload = (payload = {}) => ({
       ? null
       : Number(payload.price),
   ...(payload.stock !== undefined ? { stock: Number(payload.stock || 0) } : {}),
+  weight_grams:
+    payload.weight_grams === '' || payload.weight_grams === null || payload.weight_grams === undefined
+      ? null
+      : Number(payload.weight_grams),
+  length_cm:
+    payload.length_cm === '' || payload.length_cm === null || payload.length_cm === undefined
+      ? null
+      : Number(payload.length_cm),
+  width_cm:
+    payload.width_cm === '' || payload.width_cm === null || payload.width_cm === undefined
+      ? null
+      : Number(payload.width_cm),
+  height_cm:
+    payload.height_cm === '' || payload.height_cm === null || payload.height_cm === undefined
+      ? null
+      : Number(payload.height_cm),
   image: payload.image?.trim() || null,
   is_active: Boolean(payload.is_active),
   category_id: Number(payload.category_id),
@@ -96,7 +169,7 @@ export const getAdminProductOptions = async () => {
 }
 
 export const getAdminProductVariants = async (productId) => {
-  const res = await api.get(`/products/${productId}/variants`)
+  const res = await api.get(`/admin/products/${productId}/variants`)
   const items = Array.isArray(res.data?.data) ? res.data.data : []
 
   return {
@@ -106,7 +179,7 @@ export const getAdminProductVariants = async (productId) => {
 }
 
 export const createAdminProductVariant = async (productId, payload) => {
-  const res = await api.post(`/products/${productId}/variants`, {
+  const res = await api.post(`/admin/products/${productId}/variants`, {
     shade_name: payload.shade_name?.trim() || '',
     shade_code: payload.shade_code?.trim() || null,
     stock: Number(payload.stock || 0),
@@ -114,6 +187,22 @@ export const createAdminProductVariant = async (productId, payload) => {
       payload.price === '' || payload.price === null || payload.price === undefined
         ? null
         : Number(payload.price),
+    weight_grams:
+      payload.weight_grams === '' || payload.weight_grams === null || payload.weight_grams === undefined
+        ? null
+        : Number(payload.weight_grams),
+    length_cm:
+      payload.length_cm === '' || payload.length_cm === null || payload.length_cm === undefined
+        ? null
+        : Number(payload.length_cm),
+    width_cm:
+      payload.width_cm === '' || payload.width_cm === null || payload.width_cm === undefined
+        ? null
+        : Number(payload.width_cm),
+    height_cm:
+      payload.height_cm === '' || payload.height_cm === null || payload.height_cm === undefined
+        ? null
+        : Number(payload.height_cm),
     sku: payload.sku?.trim() || null,
     is_active: payload.is_active ?? true,
   })
@@ -125,7 +214,7 @@ export const createAdminProductVariant = async (productId, payload) => {
 }
 
 export const updateAdminProductVariant = async (variantId, payload) => {
-  const res = await api.put(`/variants/${variantId}`, {
+  const res = await api.put(`/admin/variants/${variantId}`, {
     shade_name: payload.shade_name?.trim() || '',
     shade_code: payload.shade_code?.trim() || null,
     stock: Number(payload.stock || 0),
@@ -133,6 +222,22 @@ export const updateAdminProductVariant = async (variantId, payload) => {
       payload.price === '' || payload.price === null || payload.price === undefined
         ? null
         : Number(payload.price),
+    weight_grams:
+      payload.weight_grams === '' || payload.weight_grams === null || payload.weight_grams === undefined
+        ? null
+        : Number(payload.weight_grams),
+    length_cm:
+      payload.length_cm === '' || payload.length_cm === null || payload.length_cm === undefined
+        ? null
+        : Number(payload.length_cm),
+    width_cm:
+      payload.width_cm === '' || payload.width_cm === null || payload.width_cm === undefined
+        ? null
+        : Number(payload.width_cm),
+    height_cm:
+      payload.height_cm === '' || payload.height_cm === null || payload.height_cm === undefined
+        ? null
+        : Number(payload.height_cm),
     sku: payload.sku?.trim() || null,
     is_active: payload.is_active ?? true,
   })
@@ -144,7 +249,7 @@ export const updateAdminProductVariant = async (variantId, payload) => {
 }
 
 export const deleteAdminProductVariant = async (variantId) => {
-  const res = await api.delete(`/variants/${variantId}`)
+  const res = await api.delete(`/admin/variants/${variantId}`)
   return {
     ...res.data,
     total_stock: Number(res.data?.total_stock ?? 0),
@@ -152,16 +257,16 @@ export const deleteAdminProductVariant = async (variantId) => {
 }
 
 export const createAdminProduct = async (payload) => {
-  const res = await api.post('/products', normalizeProductPayload(payload))
+  const res = await api.post('/admin/products', normalizeProductPayload(payload))
   return mapAdminProduct(res.data)
 }
 
 export const updateAdminProduct = async (id, payload) => {
-  const res = await api.put(`/products/${id}`, normalizeProductPayload(payload))
+  const res = await api.put(`/admin/products/${id}`, normalizeProductPayload(payload))
   return mapAdminProduct(res.data)
 }
 
 export const deleteAdminProduct = async (id) => {
-  const res = await api.delete(`/products/${id}`)
+  const res = await api.delete(`/admin/products/${id}`)
   return res.data
 }

@@ -17,6 +17,10 @@ class Product extends Model
         'brand_id',
         'price',
         'stock',
+        'weight_grams',
+        'length_cm',
+        'width_cm',
+        'height_cm',
         'image',
         'is_active',
     ];
@@ -24,6 +28,10 @@ class Product extends Model
     protected $appends = ['image_url', 'total_stock'];
     protected $casts = [
         'price' => 'decimal:2',
+        'weight_grams' => 'integer',
+        'length_cm' => 'decimal:2',
+        'width_cm' => 'decimal:2',
+        'height_cm' => 'decimal:2',
         'is_active' => 'boolean',
     ];
 

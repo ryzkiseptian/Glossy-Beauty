@@ -1,8 +1,7 @@
 import { getMappedProductImage, getMappedShadeImage } from '../data/productImageMap'
+import { getApiOrigin } from '../config/api'
 
 export const FALLBACK_PRODUCT_IMAGE = '/images/fallback-product.svg'
-
-const toApiOrigin = (apiUrl = '') => apiUrl.replace(/\/+$/, '').replace(/\/api$/i, '')
 
 const normalizePath = (value = '') => {
   if (typeof value !== 'string') return ''
@@ -38,7 +37,7 @@ const buildStorageImagePath = (value) => {
 
   const cleaned = normalized.replace(/^\/+/, '').replace(/^storage\//i, '')
   const storagePath = `/storage/${cleaned}`
-  const apiOrigin = toApiOrigin(import.meta.env.VITE_API_URL || '')
+  const apiOrigin = getApiOrigin()
 
   return encodePath(apiOrigin ? `${apiOrigin}${storagePath}` : storagePath)
 }

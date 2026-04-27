@@ -18,15 +18,20 @@ const formatTanggal = (date) => (
 
 const STATUS_BADGE = {
   pending: { variant: 'danger', label: 'Menunggu Pembayaran' },
+  paid: { variant: 'success', label: 'Siap Diproses' },
+  failed: { variant: 'danger', label: 'Pembayaran Gagal' },
   processing: { variant: 'neutral', label: 'Sedang Diproses' },
   shipped: { variant: 'primary', label: 'Dalam Pengiriman' },
   delivered: { variant: 'success', label: 'Sudah Diterima' },
   cancelled: { variant: 'danger', label: 'Dibatalkan' },
+  cancel: { variant: 'danger', label: 'Dibatalkan' },
 }
 
 const PAYMENT_BADGE = {
   unpaid: { variant: 'danger', label: 'Belum Bayar' },
+  pending: { variant: 'primary', label: 'Menunggu Pembayaran' },
   paid: { variant: 'success', label: 'Lunas' },
+  failed: { variant: 'danger', label: 'Gagal' },
   refunded: { variant: 'neutral', label: 'Refunded' },
 }
 
@@ -44,7 +49,9 @@ export default function OrdersPage() {
   const handleLogout = async () => {
     try {
       await apiLogout()
-    } catch {}
+    } catch (error) {
+      console.error('[OrdersPage][logout]', error)
+    }
 
     clearAuth()
     navigate('/')
@@ -55,14 +62,14 @@ export default function OrdersPage() {
     <AccountShell
       user={user}
       title="Riwayat pesanan"
-      description="Daftar pesanan saya kembalikan ke versi rapi dan aman untuk dipindai."
+      description="Semua pesananmu ada di sini agar lebih mudah dipantau."
       actions={(
         <div className="flex flex-wrap gap-3">
           <Button as={Link} to="/katalog" variant="secondary" size="lg" iconLeft={<ShoppingBag size={16} />}>
-            Belanja Lagi
+            Belanja lagi
           </Button>
           <Button size="lg" onClick={() => refetch()}>
-            Refresh Pesanan
+            Muat ulang pesanan
           </Button>
         </div>
       )}
@@ -78,17 +85,17 @@ export default function OrdersPage() {
         <StateCard
           icon={<ReceiptText size={24} />}
           title="Pesanan belum bisa dimuat"
-          description="Coba refresh halaman atau ulangi beberapa saat lagi."
+          description="Muat ulang halaman atau coba lagi beberapa saat lagi."
           action={<Button onClick={() => refetch()}>Coba Lagi</Button>}
         />
       ) : pesananList.length === 0 ? (
         <StateCard
           icon={<Package size={24} />}
           title="Belum ada pesanan"
-          description="Setelah checkout pertama berhasil, daftar pesananmu akan muncul di sini."
+          description="Begitu checkout pertamamu berhasil, daftar pesanan bakal muncul di sini."
           action={(
             <Button as={Link} to="/katalog" iconRight={<ChevronRight size={16} />}>
-              Mulai Belanja
+              Mulai belanja
             </Button>
           )}
         />
@@ -97,8 +104,8 @@ export default function OrdersPage() {
           <section className="rounded-[1.75rem] border border-surface-200 bg-white p-5 shadow-soft sm:p-6">
             <div className="flex flex-col gap-4 border-b border-surface-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="eyebrow">Order overview</p>
-                <h2 className="heading-section mt-3">Pesanan Saya</h2>
+                <p className="eyebrow">Ringkasan pesanan</p>
+                <h2 className="heading-section mt-3">Pesanan saya</h2>
               </div>
               <Badge variant="neutral" className="justify-center px-4 py-2 text-sm">
                 {pesananList.length} pesanan tercatat
@@ -108,12 +115,12 @@ export default function OrdersPage() {
             <div className="mt-6 grid gap-4 md:grid-cols-3">
               <MetricCard label="Total pesanan" value={`${pesananList.length}`} caption="Semua order tercatat" />
               <MetricCard
-                label="Masih aktif"
-                value={`${pesananList.filter((item) => item.status_pesanan !== 'delivered' && item.status_pesanan !== 'cancelled').length}`}
-                caption="Order yang masih berjalan"
+                label="Masih berjalan"
+                value={`${pesananList.filter((item) => !['delivered', 'cancelled', 'cancel', 'failed'].includes(item.status_pesanan)).length}`}
+                caption="Pesanan yang masih diproses"
               />
               <MetricCard
-                label="Sudah lunas"
+                label="Sudah dibayar"
                 value={`${pesananList.filter((item) => item.status_bayar === 'paid').length}`}
                 caption="Pembayaran berhasil"
               />
@@ -134,7 +141,7 @@ export default function OrdersPage() {
                 >
                   <div className="flex flex-col gap-4 border-b border-surface-200 pb-5 lg:flex-row lg:items-start lg:justify-between">
                     <div>
-                      <p className="eyebrow">Order code</p>
+                <p className="eyebrow">Kode pesanan</p>
                       <h3 className="mt-3 font-display text-2xl font-bold text-ink-900">
                         {pesanan.kode_pesanan}
                       </h3>
@@ -159,7 +166,7 @@ export default function OrdersPage() {
                         {pesanan.metode_bayar && (
                           <span className="inline-flex items-center gap-2">
                             <ReceiptText size={15} className="text-brand-400" />
-                            {pesanan.metode_bayar}
+                            {pesanan.channel_pembayaran || pesanan.gateway_pembayaran || 'Pembayaran'}
                           </span>
                         )}
                         <span className="inline-flex items-center gap-2">

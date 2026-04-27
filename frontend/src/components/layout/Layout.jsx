@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import Navbar, { ThemeContext } from './Navbar'
+import Navbar from './Navbar'
 import Footer from './Footer'
+import { ThemeContext } from './theme'
 
 export default function Layout() {
   const [theme, setTheme] = useState('light')

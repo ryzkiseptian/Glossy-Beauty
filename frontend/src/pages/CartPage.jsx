@@ -29,8 +29,6 @@ export default function CartPage() {
   const navigate = useNavigate()
 
   const total = getTotal()
-  const ongkir = total >= 99000 ? 0 : 16000
-  const grandTotal = total + ongkir
 
   if (items.length === 0) {
     return (
@@ -42,10 +40,10 @@ export default function CartPage() {
             </div>
             <h1 className="heading-display">Keranjangmu masih kosong</h1>
             <p className="body-muted mx-auto mt-4 max-w-md">
-              Yuk isi dengan produk yang lagi kamu incar biar bisa lanjut checkout tanpa muter lagi.
+              Tambahkan produk ke keranjang untuk melanjutkan checkout.
             </p>
             <Button as={Link} to="/katalog" size="lg" className="mt-8">
-              Isi Keranjang
+              Mulai belanja
             </Button>
           </div>
         </PageContainer>
@@ -57,7 +55,7 @@ export default function CartPage() {
     <div className="min-h-screen bg-[linear-gradient(180deg,#fcf8f7_0%,#fffdfc_30%,#f3ecea_100%)] pb-16">
       <PageContainer className="pt-8">
         <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-ink-500">
-          <Link to="/" className="font-medium text-brand-600">Home</Link>
+          <Link to="/" className="font-medium text-brand-600">Beranda</Link>
           <ChevronRight size={14} />
           <span className="font-semibold text-ink-900">Keranjang</span>
         </div>
@@ -65,15 +63,15 @@ export default function CartPage() {
         <section className="rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="eyebrow mb-3">Shopping cart</p>
-              <h1 className="heading-display">Keranjang Belanja</h1>
+              <p className="eyebrow mb-3">Keranjang</p>
+              <h1 className="heading-display">Keranjang belanja</h1>
               <p className="body-muted mt-3">
-                {items.length} item dipilih dan siap dilanjutkan ke checkout.
+                {items.length} item siap kamu cek sebelum lanjut ke checkout.
               </p>
             </div>
 
             <Badge variant="success" className="px-4 py-2 text-sm">
-              {total >= 99000 ? 'Gratis ongkir aktif' : 'Tambah belanja agar gratis ongkir'}
+              Ongkir final dihitung saat checkout
             </Badge>
           </div>
 
@@ -98,7 +96,7 @@ export default function CartPage() {
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="neutral">Beauty item</Badge>
+                        <Badge variant="neutral">Item pilihan</Badge>
                         {item.nama_shade && <Badge variant="primary">{item.nama_shade}</Badge>}
                       </div>
 
@@ -130,7 +128,7 @@ export default function CartPage() {
                           type="button"
                           onClick={() => {
                             removeItem(item.id_produk, item.id_shade)
-                            toast.success('Item dihapus')
+                            toast.success('Item berhasil dihapus')
                           }}
                           className="inline-flex items-center gap-2 text-sm font-semibold text-brand-600 transition hover:text-brand-700"
                         >
@@ -154,15 +152,14 @@ export default function CartPage() {
             </div>
 
             <aside className="rounded-[1.75rem] border border-surface-200 bg-surface-50 p-5 shadow-soft lg:sticky lg:top-24">
-              <p className="eyebrow mb-3">Order summary</p>
-              <h2 className="heading-section text-[1.7rem]">Ringkasan Pesanan</h2>
+              <p className="eyebrow mb-3">Ringkasan</p>
+              <h2 className="heading-section text-[1.7rem]">Ringkasan belanja</h2>
 
               <div className="mt-6 space-y-3 rounded-[1.5rem] border border-surface-200 bg-white p-5">
                 <SummaryRow label="Subtotal" value={formatRp(total)} />
                 <SummaryRow
                   label="Ongkos kirim"
-                  value={ongkir === 0 ? 'Gratis' : formatRp(ongkir)}
-                  valueClassName={ongkir === 0 ? 'text-emerald-600' : ''}
+                  value="Dihitung setelah alamat dan kurir dipilih"
                 />
                 <SummaryRow label="Jumlah item" value={`${items.length}`} />
               </div>
@@ -170,9 +167,9 @@ export default function CartPage() {
               <div className="mt-4 rounded-[1.5rem] bg-[linear-gradient(135deg,rgba(248,242,243,0.95),rgba(255,255,255,0.98))] p-5">
                 <div className="flex items-end justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">Total bayar</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">Subtotal sementara</p>
                     <p className="price-display mt-2">
-                      {formatRp(grandTotal)}
+                      {formatRp(total)}
                     </p>
                   </div>
                 </div>
@@ -183,9 +180,9 @@ export default function CartPage() {
                 size="lg"
                 className="mt-6 w-full"
                 iconRight={<ChevronRight size={16} />}
-              >
-                Lanjut ke Checkout
-              </Button>
+                >
+                  Lanjut ke checkout
+                </Button>
 
               <Button
                 as={Link}
@@ -195,7 +192,7 @@ export default function CartPage() {
                 className="mt-3 w-full"
                 iconLeft={<ShoppingBag size={16} />}
               >
-                Lanjut Belanja
+                    Lanjut belanja
               </Button>
             </aside>
           </div>

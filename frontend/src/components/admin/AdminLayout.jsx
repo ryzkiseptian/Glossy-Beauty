@@ -18,12 +18,16 @@ import Button from '../ui/Button'
 import BrandLogo from '../ui/BrandLogo'
 
 const MENU = [
-  { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
+  { label: 'Ringkasan', href: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'Produk', href: '/admin/products', icon: Package },
-  { label: 'Order', href: '/admin/orders', icon: ShoppingBag },
-  { label: 'Profile', href: '/profil', icon: User },
-  { label: 'User Management', href: '/admin/users', icon: Users, adminOnly: true },
+  { label: 'Pesanan', href: '/admin/orders', icon: ShoppingBag },
+  { label: 'Profil', href: '/profil', icon: User },
+  { label: 'Kelola user', href: '/admin/users', icon: Users, adminOnly: true },
 ]
+
+function formatRoleLabel(role) {
+  return role === 'admin' ? 'Admin' : 'Member'
+}
 
 export default function AdminLayout() {
   const user = useAuthStore((s) => s.user)
@@ -37,7 +41,9 @@ export default function AdminLayout() {
   const handleLogout = async () => {
     try {
       await apiLogout()
-    } catch {}
+    } catch (error) {
+      console.error('[AdminLayout][logout]', error)
+    }
 
     logout()
     navigate('/login')
@@ -77,21 +83,21 @@ export default function AdminLayout() {
             <div className="border-b border-surface-200 px-5 py-4 sm:px-6">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-500">Control panel</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-500">Panel admin</p>
                   <h1 className="mt-1 text-2xl font-semibold text-ink-900">
-                    Welcome back, {user?.name?.split(' ')[0] || 'Admin'}
+                    Halo, {user?.name?.split(' ')[0] || 'Admin'}
                   </h1>
                   <p className="mt-1 text-sm text-ink-500">
-                    Kelola dashboard, produk, order, dan user dari workspace admin yang lebih ringkas.
+                    Kelola produk, pesanan, dan akun dari satu tempat yang lebih ringkas.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="inline-flex rounded-md border border-surface-200 px-2.5 py-1 text-xs font-medium text-ink-600">
-                    {user?.role === 'admin' ? 'Admin Access' : 'User Access'}
+                    {user?.role === 'admin' ? 'Mode admin' : 'Mode member'}
                   </span>
                   <Button as={Link} to="/" variant="outline" size="sm" className="rounded-md">
-                    Lihat Storefront
+                    Lihat toko
                   </Button>
                 </div>
               </div>
@@ -153,7 +159,7 @@ function AdminSidebarContent({ user, visibleMenu, location, onLogout, onNavigate
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-ink-900">{user?.name || 'Admin'}</p>
-            <p className="truncate text-xs text-ink-500">{user?.role || 'user'}</p>
+            <p className="truncate text-xs text-ink-500">{formatRoleLabel(user?.role)}</p>
           </div>
         </div>
       </div>
@@ -189,7 +195,7 @@ function AdminSidebarContent({ user, visibleMenu, location, onLogout, onNavigate
         className="mt-5 w-full justify-center rounded-md"
         iconLeft={<LogOut size={16} />}
       >
-        Logout
+        Keluar
       </Button>
     </>
   )

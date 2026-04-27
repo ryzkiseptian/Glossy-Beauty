@@ -6,11 +6,15 @@ import { cn } from '../../utils/cn'
 const ADMIN_BADGE_CLASS = 'rounded-md px-2 py-1 text-[10px] font-medium tracking-normal'
 
 const STAT_ITEMS = [
-  { key: 'users', label: 'Total users' },
-  { key: 'admins', label: 'Admin accounts' },
+  { key: 'users', label: 'Total akun' },
+  { key: 'admins', label: 'Akun admin' },
   { key: 'products', label: 'Produk aktif' },
-  { key: 'orders', label: 'Total order' },
+  { key: 'orders', label: 'Total pesanan' },
 ]
+
+function formatRoleLabel(role) {
+  return role === 'admin' ? 'Admin' : 'Member'
+}
 
 export default function AdminDashboardPage() {
   const { data, isLoading } = useQuery({
@@ -25,8 +29,8 @@ export default function AdminDashboardPage() {
   return (
     <section className="admin-page">
       <div>
-        <p className="admin-page-kicker">Overview</p>
-        <h2 className="admin-page-title">Admin dashboard</h2>
+        <p className="admin-page-kicker">Ringkasan</p>
+        <h2 className="admin-page-title">Dashboard admin</h2>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -39,8 +43,8 @@ export default function AdminDashboardPage() {
         <div className="admin-panel-clean">
           <div className="flex items-center justify-between gap-3 border-b border-surface-200 px-4 py-3">
             <div>
-              <p className="text-sm font-semibold text-ink-900">Recent users</p>
-              <p className="text-xs text-ink-500">Akun yang baru masuk ke sistem.</p>
+              <p className="text-sm font-semibold text-ink-900">Akun terbaru</p>
+              <p className="text-xs text-ink-500">Lihat siapa saja yang baru masuk.</p>
             </div>
             <span className="text-xs text-ink-500">{recentUsers.length} data</span>
           </div>
@@ -49,11 +53,11 @@ export default function AdminDashboardPage() {
             {(isLoading ? Array.from({ length: 5 }, (_, index) => ({ id: index })) : recentUsers).map((user, index) => (
               <div key={user.id ?? index} className="flex items-center justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <p className="admin-row-title truncate">{isLoading ? 'Loading...' : user.name}</p>
+                  <p className="admin-row-title truncate">{isLoading ? 'Memuat...' : user.name}</p>
                   <p className="admin-row-subtitle truncate">{isLoading ? '...' : user.email}</p>
                 </div>
                 <Badge variant={user.role === 'admin' ? 'neutral' : 'soft'} className={`${ADMIN_BADGE_CLASS} capitalize`}>
-                  {isLoading ? '...' : user.role}
+                  {isLoading ? '...' : formatRoleLabel(user.role)}
                 </Badge>
               </div>
             ))}
@@ -63,8 +67,8 @@ export default function AdminDashboardPage() {
         <div className="admin-panel-clean">
           <div className="flex items-center justify-between gap-3 border-b border-surface-200 px-4 py-3">
             <div>
-              <p className="text-sm font-semibold text-ink-900">Recent orders</p>
-              <p className="text-xs text-ink-500">Ringkasan order terbaru.</p>
+              <p className="text-sm font-semibold text-ink-900">Pesanan terbaru</p>
+              <p className="text-xs text-ink-500">Pantau pesanan yang baru masuk.</p>
             </div>
             <span className="text-xs text-ink-500">{recentOrders.length} data</span>
           </div>
@@ -73,8 +77,8 @@ export default function AdminDashboardPage() {
             <table className="min-w-full text-sm">
               <thead className="bg-surface-50">
                 <tr>
-                  <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Order</th>
-                  <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Customer</th>
+                  <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Pesanan</th>
+                  <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Pembeli</th>
                   <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Status</th>
                   <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Total</th>
                 </tr>
@@ -83,7 +87,7 @@ export default function AdminDashboardPage() {
                 {(isLoading ? Array.from({ length: 4 }, (_, index) => ({ id: index })) : recentOrders.slice(0, 6)).map((order, index) => (
                   <tr key={order.id ?? index}>
                     <td className="px-4 py-3 text-sm font-medium text-ink-900">
-                      {isLoading ? 'Loading...' : order.order_number}
+                      {isLoading ? 'Memuat...' : order.order_number}
                     </td>
                     <td className="px-4 py-3 text-sm text-ink-600">{isLoading ? '...' : order.customer_name}</td>
                     <td className="px-4 py-3">

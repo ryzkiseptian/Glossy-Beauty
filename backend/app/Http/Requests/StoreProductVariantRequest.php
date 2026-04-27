@@ -23,6 +23,10 @@ class StoreProductVariantRequest extends FormRequest
             'shade_code' => ['nullable', 'regex:/^#(?:[0-9a-fA-F]{3}){1,2}$/'],
             'stock' => ['required', 'integer', 'min:0'],
             'price' => ['nullable', 'numeric', 'min:0'],
+            'weight_grams' => ['nullable', 'integer', 'min:1'],
+            'length_cm' => ['nullable', 'numeric', 'gt:0'],
+            'width_cm' => ['nullable', 'numeric', 'gt:0'],
+            'height_cm' => ['nullable', 'numeric', 'gt:0'],
             'sku' => ['nullable', 'string', 'max:100', Rule::unique('product_variants', 'sku')],
             'is_active' => ['sometimes', 'boolean'],
             'slug_preview' => [

@@ -22,14 +22,14 @@ export default function AccountShell({
   user,
   title,
   description,
-  eyebrow = 'Account center',
+  eyebrow = 'Akun',
   actions = null,
   children,
   onLogout,
 }) {
   const location = useLocation()
-  const displayName = user?.nama || user?.name || 'Glossy Member'
-  const roleLabel = user?.role === 'admin' ? 'Admin account' : 'Beauty member'
+  const displayName = user?.nama || user?.name || 'Member Glossy'
+  const roleLabel = user?.role === 'admin' ? 'Akun admin' : 'Member Glossy'
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#fcf8f7_0%,#fffdfc_34%,#f3ecea_100%)] pb-16 pt-8">

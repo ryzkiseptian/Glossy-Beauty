@@ -20,6 +20,18 @@ import { cn } from '../../utils/cn'
 
 const formatRp = (value) => `Rp ${Number(value || 0).toLocaleString('id-ID')}`
 const formatSignedRp = (value) => `${value >= 0 ? '+' : '-'} ${formatRp(Math.abs(value))}`
+const formatPackageMetrics = ({ weight_grams, length_cm, width_cm, height_cm }) => {
+  const weight = Number(weight_grams || 0)
+  const length = Number(length_cm || 0)
+  const width = Number(width_cm || 0)
+  const height = Number(height_cm || 0)
+
+  if (!weight && !length && !width && !height) {
+    return 'Belum diatur'
+  }
+
+  return `${weight || 0} g • ${length || 0} x ${width || 0} x ${height || 0} cm`
+}
 const SELECT_CLASS =
   'w-full rounded-lg border border-surface-200 bg-white px-3 py-2.5 text-sm text-ink-900 outline-none transition focus:border-brand-300 focus:ring-2 focus:ring-brand-100'
 const AUTO_INPUT_CLASS = 'bg-surface-50 font-medium text-ink-900'
@@ -28,6 +40,10 @@ const DEFAULT_VARIANT_FORM = {
   shade_name: '',
   stock: '0',
   price: '',
+  weight_grams: '',
+  length_cm: '',
+  width_cm: '',
+  height_cm: '',
   is_active: true,
 }
 
@@ -37,6 +53,10 @@ const DEFAULT_FORM = {
   description: '',
   price: '',
   stock: '0',
+  weight_grams: '',
+  length_cm: '',
+  width_cm: '',
+  height_cm: '',
   image: '',
   category_id: '',
   brand_id: '',
@@ -141,22 +161,27 @@ export default function AdminProductsPage() {
     queryFn: getAdminProductOptions,
   })
 
-  const products = data?.data || []
+  const products = useMemo(() => data?.data || [], [data?.data])
   const sortedProducts = useMemo(() => [...products].sort(compareProducts), [products])
   const total = data?.total || 0
   const currentPage = data?.current_page || 1
   const lastPage = data?.last_page || 1
-  const categories = options?.categories || []
-  const brands = options?.brands || []
-  const pricing = options?.pricing || { fallback_base: 99000, category_base: {}, brand_adjustment: {} }
+  const categories = useMemo(() => options?.categories || [], [options?.categories])
+  const brands = useMemo(() => options?.brands || [], [options?.brands])
+  const pricing = useMemo(
+    () => options?.pricing || { fallback_base: 99000, category_base: {}, brand_adjustment: {} },
+    [options?.pricing]
+  )
+  const effectiveCategoryId = form.category_id || String(categories[0]?.id || '')
+  const effectiveBrandId = form.brand_id || String(brands[0]?.id || '')
   const selectedProduct = sortedProducts.find((product) => product.id === editingId) || null
-  const selectedCategory = useMemo(() => findOptionById(categories, form.category_id), [categories, form.category_id])
-  const selectedBrand = useMemo(() => findOptionById(brands, form.brand_id), [brands, form.brand_id])
+  const selectedCategory = useMemo(() => findOptionById(categories, effectiveCategoryId), [categories, effectiveCategoryId])
+  const selectedBrand = useMemo(() => findOptionById(brands, effectiveBrandId), [brands, effectiveBrandId])
   const slugPreview = useMemo(() => slugify(form.name), [form.name])
   const currentStatusMeta = useMemo(() => getProductStatusMeta(form.is_active), [form.is_active])
   const suggestedPricing = useMemo(
-    () => calculateSuggestedPrice(form.category_id, form.brand_id, categories, brands, pricing),
-    [brands, categories, form.brand_id, form.category_id, pricing]
+    () => calculateSuggestedPrice(effectiveCategoryId, effectiveBrandId, categories, brands, pricing),
+    [brands, categories, effectiveBrandId, effectiveCategoryId, pricing]
   )
   const {
     data: variantData,
@@ -168,8 +193,11 @@ export default function AdminProductsPage() {
     enabled: Boolean(editingId),
   })
 
-  const variantRows = variantData?.data || []
+  const variantRows = useMemo(() => variantData?.data || [], [variantData?.data])
   const editingUsesVariants = Boolean(selectedProduct?.has_variants || variantRows.length > 0)
+  const effectivePrice = syncSuggestedPrice && effectiveCategoryId && effectiveBrandId
+    ? String(suggestedPricing.total || '')
+    : form.price
   const totalSellableStock = editingUsesVariants
     ? Number(variantData?.total_stock ?? selectedProduct?.total_stock ?? 0)
     : Number(selectedProduct?.total_stock ?? form.stock ?? 0)
@@ -178,31 +206,6 @@ export default function AdminProductsPage() {
     const stock = Number(product.total_stock ?? product.stock ?? 0)
     return stock > 0 && stock <= 10
   }).length
-
-  useEffect(() => {
-    if (editingId || (!categories.length && !brands.length)) return
-
-    setForm((current) => ({
-      ...current,
-      category_id: current.category_id || String(categories[0]?.id || ''),
-      brand_id: current.brand_id || String(brands[0]?.id || ''),
-    }))
-  }, [editingId, categories, brands])
-
-  useEffect(() => {
-    if (!syncSuggestedPrice || !form.category_id || !form.brand_id) return
-
-    const nextPrice = String(suggestedPricing.total || '')
-    setForm((current) => (current.price === nextPrice ? current : { ...current, price: nextPrice }))
-  }, [form.brand_id, form.category_id, suggestedPricing.total, syncSuggestedPrice])
-
-  useEffect(() => {
-    const nextDrafts = Object.fromEntries(
-      variantRows.map((variant) => [variant.id, String(variant.stock ?? 0)])
-    )
-
-    setVariantStockDrafts(nextDrafts)
-  }, [variantRows])
 
   useEffect(() => {
     if (!editingId) return
@@ -267,12 +270,12 @@ export default function AdminProductsPage() {
         is_active: variant.is_active,
       }),
     onSuccess: () => {
-      toast.success('Stock shade diperbarui')
+      toast.success('Stok shade diperbarui')
       queryClient.invalidateQueries({ queryKey: ['admin-products'] })
       queryClient.invalidateQueries({ queryKey: ['admin-product-variants', editingId] })
     },
     onError: (mutationError) => {
-      toast.error(resolveErrorMessage(mutationError, 'Gagal memperbarui stock shade'))
+      toast.error(resolveErrorMessage(mutationError, 'Belum bisa memperbarui stok shade'))
     },
   })
 
@@ -294,6 +297,7 @@ export default function AdminProductsPage() {
     setEditingId(null)
     setSyncSuggestedPrice(true)
     setIsShadeSectionOpen(true)
+    setVariantStockDrafts({})
     resetVariantForm()
     setForm({
       ...DEFAULT_FORM,
@@ -308,6 +312,7 @@ export default function AdminProductsPage() {
     setEditingId(product.id)
     setSyncSuggestedPrice(false)
     setIsShadeSectionOpen(true)
+    setVariantStockDrafts({})
     resetVariantForm()
     setForm({
       name: product.name || '',
@@ -315,6 +320,10 @@ export default function AdminProductsPage() {
       description: product.description || '',
       price: String(product.price ?? ''),
       stock: String(product.legacy_stock ?? product.stock ?? 0),
+      weight_grams: product.weight_grams ? String(product.weight_grams) : '',
+      length_cm: product.length_cm ? String(product.length_cm) : '',
+      width_cm: product.width_cm ? String(product.width_cm) : '',
+      height_cm: product.height_cm ? String(product.height_cm) : '',
       image: '',
       category_id: String(product.category_id || ''),
       brand_id: String(product.brand_id || ''),
@@ -324,10 +333,17 @@ export default function AdminProductsPage() {
 
   function handleSubmit(event) {
     event.preventDefault()
+    const payload = {
+      ...form,
+      category_id: effectiveCategoryId,
+      brand_id: effectiveBrandId,
+      price: effectivePrice,
+    }
+
     saveMutation.mutate(
       editingUsesVariants
-        ? { ...form, stock: undefined }
-        : form
+        ? { ...payload, stock: undefined }
+        : payload
     )
   }
 
@@ -345,6 +361,10 @@ export default function AdminProductsPage() {
       shade_name: variant.shade_name || '',
       stock: String(variant.stock ?? 0),
       price: variant.price === null || variant.price === undefined ? '' : String(variant.price),
+      weight_grams: variant.weight_grams ? String(variant.weight_grams) : '',
+      length_cm: variant.length_cm ? String(variant.length_cm) : '',
+      width_cm: variant.width_cm ? String(variant.width_cm) : '',
+      height_cm: variant.height_cm ? String(variant.height_cm) : '',
       is_active: Boolean(variant.is_active),
     })
   }
@@ -388,12 +408,12 @@ export default function AdminProductsPage() {
     <section className="admin-page">
       <div className="admin-page-header">
         <div>
-          <p className="admin-page-kicker">Catalog control</p>
+          <p className="admin-page-kicker">Kelola katalog</p>
           <h2 className="admin-page-title">Produk</h2>
           <p className="admin-page-note">Urutan produk mengikuti kategori, brand, lalu nama supaya admin lebih cepat scan data.</p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="admin-page-meta">{total} produk</span>
+              <div className="flex items-center gap-2">
+                <span className="admin-page-meta">{total} produk</span>
           <Button size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Plus size={15} />} onClick={() => resetForm()}>
             Tambah produk
           </Button>
@@ -438,7 +458,7 @@ export default function AdminProductsPage() {
                 iconLeft={<RefreshCcw size={14} />}
                 onClick={() => queryClient.invalidateQueries({ queryKey: ['admin-products'] })}
               >
-                Refresh
+                Muat ulang
               </Button>
             </div>
           </div>
@@ -477,7 +497,7 @@ export default function AdminProductsPage() {
                   <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 text-base font-semibold leading-6 text-ink-900">
-                        {product.loading ? 'Loading...' : product.name}
+                        {product.loading ? 'Memuat...' : product.name}
                       </p>
                       <p className="admin-row-subtitle mt-1 truncate">{product.loading ? '...' : product.slug || '-'}</p>
                       {!product.loading && (
@@ -524,6 +544,12 @@ export default function AdminProductsPage() {
                     <CompactInfo label="Harga" value={product.loading ? '...' : formatRp(product.price)} />
                     <CompactInfo label="Total stok" value={product.loading ? '...' : Number(product.total_stock ?? product.stock ?? 0)} />
                   </dl>
+                  {!product.loading && (
+                    <div className="rounded-xl border border-surface-200 bg-white px-4 py-3 text-sm text-ink-600">
+                      <span className="font-semibold text-ink-900">Metrik paket:</span>{' '}
+                      {formatPackageMetrics(product)}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -569,7 +595,7 @@ export default function AdminProductsPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-ink-900">{mode === 'edit' ? 'Edit produk' : 'Tambah produk'}</p>
-                <p className="mt-1 text-sm text-ink-500">Nama, kategori, brand, harga, stok fallback, status katalog, dan shade per produk.</p>
+                <p className="mt-1 text-sm text-ink-500">Atur nama, kategori, brand, harga, stok cadangan, status katalog, dan shade tiap produk.</p>
               </div>
               {mode === 'edit' && (
                 <Button variant="ghost" size="sm" className={ADMIN_BUTTON_CLASS} onClick={() => resetForm()}>
@@ -579,19 +605,19 @@ export default function AdminProductsPage() {
             </div>
             {selectedProduct && (
               <div className="mt-3 space-y-1 text-xs text-ink-500">
-                <p>
-                  Sedang mengedit: <span className="font-medium text-ink-900">{selectedProduct.name}</span>
-                </p>
-                <p>
-                  Stock jual aktif: <span className="font-medium text-ink-900">{totalSellableStock}</span>
-                  {editingUsesVariants ? ' dari variant aktif' : ' dari stock produk'}
-                </p>
-                {selectedProduct.has_variants && !selectedProduct.has_active_variants && (
-                  <p className="text-danger-600">
-                    Produk ini punya shade, tapi semuanya sedang nonaktif. Stock jual aktif sekarang 0.
+                  <p>
+                    Sedang mengedit: <span className="font-medium text-ink-900">{selectedProduct.name}</span>
                   </p>
-                )}
-              </div>
+                  <p>
+                    Stok jual aktif: <span className="font-medium text-ink-900">{totalSellableStock}</span>
+                    {editingUsesVariants ? ' dari shade aktif' : ' dari stok produk'}
+                  </p>
+                  {selectedProduct.has_variants && !selectedProduct.has_active_variants && (
+                    <p className="text-danger-600">
+                      Produk ini punya shade, tapi semuanya sedang nonaktif. Stok jual aktif sekarang 0.
+                    </p>
+                  )}
+                </div>
             )}
           </div>
 
@@ -629,7 +655,7 @@ export default function AdminProductsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Kategori">
                     <select
-                      value={form.category_id}
+                      value={effectiveCategoryId}
                       onChange={handleCategoryChange}
                       className={SELECT_CLASS}
                       disabled={isOptionsLoading}
@@ -646,7 +672,7 @@ export default function AdminProductsPage() {
 
                   <Field label="Brand">
                     <select
-                      value={form.brand_id}
+                      value={effectiveBrandId}
                       onChange={handleBrandChange}
                       className={SELECT_CLASS}
                       disabled={isOptionsLoading}
@@ -668,18 +694,18 @@ export default function AdminProductsPage() {
                       type="number"
                       min="0"
                       step="0.01"
-                      value={form.price}
+                      value={effectivePrice}
                       readOnly
                       className={AUTO_INPUT_CLASS}
                     />
                   </Field>
 
                   <Field
-                    label={editingUsesVariants ? 'Stock produk (legacy)' : 'Stock produk'}
+                    label={editingUsesVariants ? 'Stok produk cadangan' : 'Stok produk'}
                     helper={
                       editingUsesVariants
-                        ? 'Produk ini sudah punya variant. Stock jual mengikuti total variant aktif dan field ini tidak ikut disimpan saat edit.'
-                        : 'Dipakai sebagai stock utama jika produk belum punya variant aktif.'
+                        ? 'Produk ini sudah punya shade. Stok jual mengikuti total shade aktif dan field ini tidak ikut disimpan saat edit.'
+                        : 'Dipakai sebagai stok utama kalau produk belum punya shade aktif.'
                     }
                   >
                     <Input
@@ -692,6 +718,54 @@ export default function AdminProductsPage() {
                       required
                     />
                   </Field>
+                </div>
+
+                <div className="rounded-xl border border-surface-200 bg-surface-50/80 p-4">
+                  <p className="text-sm font-semibold text-ink-900">Metrik pengiriman produk</p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    Dipakai sebagai dasar hitung ongkir kalau shade belum punya bobot atau dimensi sendiri.
+                  </p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <Field label="Berat (gram)">
+                      <Input
+                        type="number"
+                        min="1"
+                        value={form.weight_grams}
+                        onChange={(event) => setForm((current) => ({ ...current, weight_grams: event.target.value }))}
+                        placeholder="Contoh: 350"
+                      />
+                    </Field>
+                    <Field label="Panjang (cm)">
+                      <Input
+                        type="number"
+                        min="0.1"
+                        step="0.01"
+                        value={form.length_cm}
+                        onChange={(event) => setForm((current) => ({ ...current, length_cm: event.target.value }))}
+                        placeholder="Contoh: 14"
+                      />
+                    </Field>
+                    <Field label="Lebar (cm)">
+                      <Input
+                        type="number"
+                        min="0.1"
+                        step="0.01"
+                        value={form.width_cm}
+                        onChange={(event) => setForm((current) => ({ ...current, width_cm: event.target.value }))}
+                        placeholder="Contoh: 14"
+                      />
+                    </Field>
+                    <Field label="Tinggi (cm)">
+                      <Input
+                        type="number"
+                        min="0.1"
+                        step="0.01"
+                        value={form.height_cm}
+                        onChange={(event) => setForm((current) => ({ ...current, height_cm: event.target.value }))}
+                        placeholder="Contoh: 7"
+                      />
+                    </Field>
+                  </div>
                 </div>
 
                 <Field label="Status katalog">
@@ -725,11 +799,12 @@ export default function AdminProductsPage() {
 
                 <div className="admin-summary-grid">
                   <dl className="grid gap-2">
-                    <SummaryRow label="Base kategori" value={selectedCategory ? formatRp(suggestedPricing.base) : '-'} />
-                    <SummaryRow label="Adjust brand" value={selectedBrand ? formatSignedRp(suggestedPricing.adjustment) : '-'} />
-                    <SummaryRow label="Harga final" value={form.price ? formatRp(form.price) : '-'} />
-                    <SummaryRow label="Total stock jual" value={totalSellableStock} />
-                    {editingUsesVariants && <SummaryRow label="Stock legacy" value={form.stock || '0'} />}
+                    <SummaryRow label="Dasar kategori" value={selectedCategory ? formatRp(suggestedPricing.base) : '-'} />
+                    <SummaryRow label="Penyesuaian brand" value={selectedBrand ? formatSignedRp(suggestedPricing.adjustment) : '-'} />
+                    <SummaryRow label="Harga final" value={effectivePrice ? formatRp(effectivePrice) : '-'} />
+                    <SummaryRow label="Total stok jual" value={totalSellableStock} />
+                    <SummaryRow label="Metrik paket" value={formatPackageMetrics(form)} />
+                    {editingUsesVariants && <SummaryRow label="Stok cadangan" value={form.stock || '0'} />}
                     <SummaryRow
                       label="Status"
                       value={<span className={currentStatusMeta.className}>{currentStatusMeta.label}</span>}
@@ -746,9 +821,10 @@ export default function AdminProductsPage() {
                     <SummaryRow label="Slug" value={slugPreview || '-'} />
                     <SummaryRow label="Kategori" value={selectedCategory?.name || '-'} />
                     <SummaryRow label="Brand" value={selectedBrand?.name || '-'} />
-                    <SummaryRow label="Harga" value={form.price ? formatRp(form.price) : '-'} />
-                    <SummaryRow label="Total stock jual" value={totalSellableStock} />
-                    {editingUsesVariants && <SummaryRow label="Stock legacy" value={form.stock || '0'} />}
+                    <SummaryRow label="Harga" value={effectivePrice ? formatRp(effectivePrice) : '-'} />
+                    <SummaryRow label="Metrik paket" value={formatPackageMetrics(form)} />
+                    <SummaryRow label="Total stok jual" value={totalSellableStock} />
+                    {editingUsesVariants && <SummaryRow label="Stok cadangan" value={form.stock || '0'} />}
                     <SummaryRow
                       label="Status"
                       value={<span className={currentStatusMeta.className}>{currentStatusMeta.label}</span>}
@@ -761,7 +837,7 @@ export default function AdminProductsPage() {
                     {saveMutation.isPending ? 'Menyimpan...' : mode === 'edit' ? 'Simpan perubahan' : 'Tambah produk'}
                   </Button>
                   <Button type="button" variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} onClick={() => resetForm()} disabled={saveMutation.isPending}>
-                    Reset
+                    Kosongkan
                   </Button>
                 </div>
               </div>
@@ -775,7 +851,7 @@ export default function AdminProductsPage() {
                   <div>
                     <p className="text-sm font-semibold text-ink-900">Shade produk</p>
                     <p className="mt-1 text-sm text-ink-500">
-                      Tambah satu shade baru tanpa bikin produk baru. Total stock otomatis ikut terhitung.
+                      Tambah shade baru tanpa bikin produk lain. Total stoknya ikut terhitung otomatis.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -803,7 +879,7 @@ export default function AdminProductsPage() {
                       <thead className="bg-surface-50">
                         <tr>
                           <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Shade</th>
-                          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Stock</th>
+                          <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Stok</th>
                           <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Harga</th>
                           <th className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Status</th>
                           <th className="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500">Aksi</th>
@@ -813,7 +889,7 @@ export default function AdminProductsPage() {
                         {isVariantsLoading ? (
                           Array.from({ length: 3 }).map((_, index) => (
                             <tr key={index}>
-                              <td className="px-4 py-3 text-ink-500">Loading...</td>
+                              <td className="px-4 py-3 text-ink-500">Memuat...</td>
                               <td className="px-4 py-3 text-ink-500">...</td>
                               <td className="px-4 py-3 text-ink-500">...</td>
                               <td className="px-4 py-3 text-ink-500">...</td>
@@ -826,13 +902,14 @@ export default function AdminProductsPage() {
                               <td className="px-4 py-3">
                                 <p className="admin-row-title">{variant.shade_name}</p>
                                 <p className="admin-row-subtitle">{variant.sku || 'SKU otomatis'}</p>
+                                <p className="mt-1 text-xs text-ink-500">{formatPackageMetrics(variant)}</p>
                               </td>
                               <td className="px-4 py-3">
                                 <div className="flex items-center gap-2">
                                   <input
                                     type="number"
                                     min="0"
-                                    value={variantStockDrafts[variant.id] ?? variant.stock}
+                                    value={variantStockDrafts[variant.id] ?? String(variant.stock ?? 0)}
                                     onChange={(event) =>
                                       setVariantStockDrafts((current) => ({
                                         ...current,
@@ -901,7 +978,7 @@ export default function AdminProductsPage() {
                             {variantMode === 'edit' ? 'Edit shade' : 'Tambah shade'}
                           </p>
                           <p className="mt-1 text-sm text-ink-500">
-                            Untuk tambah 1 shade baru, cukup isi nama shade, stock, dan opsional harga override.
+                            Cukup isi nama shade, stok, dan harga override kalau memang perlu.
                           </p>
                         </div>
                         {variantMode === 'edit' && (
@@ -921,7 +998,7 @@ export default function AdminProductsPage() {
                           />
                         </Field>
 
-                        <Field label="Stock">
+                        <Field label="Stok">
                           <Input
                             type="number"
                             min="0"
@@ -974,6 +1051,54 @@ export default function AdminProductsPage() {
                           </div>
                         </Field>
                       </div>
+
+                      <div className="rounded-xl border border-surface-200 bg-surface-50/80 p-4">
+                        <p className="text-sm font-semibold text-ink-900">Metrik pengiriman shade</p>
+                        <p className="mt-1 text-xs text-ink-500">
+                          Kosongkan kalau shade ini mau ikut bobot dan dimensi dari produk utama.
+                        </p>
+                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                          <Field label="Berat (gram)">
+                            <Input
+                              type="number"
+                              min="1"
+                              value={variantForm.weight_grams}
+                              onChange={(event) => setVariantForm((current) => ({ ...current, weight_grams: event.target.value }))}
+                              placeholder="Opsional"
+                            />
+                          </Field>
+                          <Field label="Panjang (cm)">
+                            <Input
+                              type="number"
+                              min="0.1"
+                              step="0.01"
+                              value={variantForm.length_cm}
+                              onChange={(event) => setVariantForm((current) => ({ ...current, length_cm: event.target.value }))}
+                              placeholder="Opsional"
+                            />
+                          </Field>
+                          <Field label="Lebar (cm)">
+                            <Input
+                              type="number"
+                              min="0.1"
+                              step="0.01"
+                              value={variantForm.width_cm}
+                              onChange={(event) => setVariantForm((current) => ({ ...current, width_cm: event.target.value }))}
+                              placeholder="Opsional"
+                            />
+                          </Field>
+                          <Field label="Tinggi (cm)">
+                            <Input
+                              type="number"
+                              min="0.1"
+                              step="0.01"
+                              value={variantForm.height_cm}
+                              onChange={(event) => setVariantForm((current) => ({ ...current, height_cm: event.target.value }))}
+                              placeholder="Opsional"
+                            />
+                          </Field>
+                        </div>
+                      </div>
                     </div>
 
                     <div className="border-t border-surface-200 px-4 py-4">
@@ -982,7 +1107,7 @@ export default function AdminProductsPage() {
                           {saveVariantMutation.isPending ? 'Menyimpan...' : variantMode === 'edit' ? 'Simpan shade' : 'Tambah shade'}
                         </Button>
                         <Button type="button" variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetVariantForm} disabled={saveVariantMutation.isPending}>
-                          Reset
+                          Kosongkan
                         </Button>
                       </div>
                     </div>

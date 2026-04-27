@@ -27,9 +27,9 @@ export const useCartStore = create(
           newItems = [...items, {
             id_produk:   product.id_produk,
             nama_produk: product.nama_produk,
-            harga:       product.harga,
+            harga:       shade?.harga ?? product.harga,
             harga_coret: product.harga_coret,
-            foto:        product.foto_utama,
+            foto:        shade?.foto_utama ?? product.foto_utama,
             slug:        product.slug,
             id_shade:    shade?.id_shade ?? null,
             nama_shade:  shade?.nama_shade ?? null,

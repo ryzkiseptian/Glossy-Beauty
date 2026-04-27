@@ -15,20 +15,19 @@ const LoginPage = lazy(() => import('./pages/LoginPage'))
 const RegisterPage = lazy(() => import('./pages/RegisterPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const OrdersPage = lazy(() => import('./pages/OrdersPage'))
-const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'))
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'))
 const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'))
 const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage'))
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'))
 
 function AppFallback() {
-  return <PageLoader label="Sebentar, kami lagi siapin beauty picks-mu..." />
+  return <PageLoader label="Menyiapkan halaman..." />
 }
 
 function NotFound() {
   return (
     <EmptyState
-      title="Halamannya nggak ketemu"
+      title="Halaman tidak ditemukan"
       description="Link yang kamu buka mungkin sudah pindah atau belum tersedia."
       actionLabel="Balik ke Beranda"
       actionTo="/"
@@ -42,7 +41,6 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route element={<AdminLayout />}>

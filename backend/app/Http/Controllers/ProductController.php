@@ -48,7 +48,7 @@ class ProductController extends Controller
         return [
             'category:id,name,slug',
             'brand:id,name,slug',
-            'variants:id,product_id,shade_name,shade_code,sku,name,slug,image,price,stock,sort_order,is_active',
+            'variants:id,product_id,shade_name,shade_code,sku,name,slug,image,price,stock,weight_grams,length_cm,width_cm,height_cm,sort_order,is_active',
         ];
     }
 

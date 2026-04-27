@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Swiper, SwiperSlide } from 'swiper/react'
 import { Autoplay, Pagination } from 'swiper/modules'
-import { ArrowRight, Gem, ShieldCheck, Sparkles, Truck, WandSparkles } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ShieldCheck, Truck } from 'lucide-react'
 import 'swiper/css'
 import 'swiper/css/pagination'
 import { getProduk, getProdukBaru, getProdukUnggulan } from '../services/produk'
@@ -14,46 +14,46 @@ import Badge from '../components/ui/Badge'
 
 const HERO_BANNERS = [
   {
-    eyebrow: 'Favorit mingguan yang lagi dicari',
-    title: 'Glow yang rapi, bikin pede tanpa ribet.',
-    description: 'Kurasi makeup harian yang udah dipilihin biar kamu bisa tampil fresh, polished, dan siap jalan dalam beberapa menit.',
-    primaryLabel: 'Shop Glow Picks',
+    eyebrow: 'Signature edit',
+    title: 'Makeup essentials dengan hasil akhir yang polished dan elegan.',
+    description: 'Kurasi produk untuk rutinitas harian yang terasa ringan, terlihat rapi, dan tetap modern di setiap detail.',
+    primaryLabel: 'Shop the edit',
     primaryTo: '/katalog',
-    secondaryLabel: 'Lihat yang Baru Masuk',
+    secondaryLabel: 'New arrivals',
     secondaryTo: '/katalog?sort=terbaru',
     gradient: 'from-[#f1e4e7] via-[#fbf7f6] to-[#fcf8f7]',
     accent: 'from-[#cf9aa8] to-[#b4546c]',
-    floating: 'Sering Cepat Habis',
+    floating: 'Signature selection',
     backgroundImage: '/images/Hero/glow-hero.jpg',
     backgroundPosition: 'center center',
     backgroundSize: 'cover',
   },
   {
-    eyebrow: 'Shade match yang gampang',
-    title: 'Base makeup yang nyatu dan bikin look langsung jadi.',
-    description: 'Cushion dan foundation yang gampang dicocokkan, finish-nya nyaman, dan bikin kamu nggak buang waktu buat trial yang zonk.',
-    primaryLabel: 'Cari Shade yang Cocok',
+    eyebrow: 'Complexion edit',
+    title: 'Base makeup dengan shade yang lebih presisi dan finish yang seimbang.',
+    description: 'Cushion dan foundation terkurasi untuk tampilan complexion yang halus, natural, dan nyaman dipakai sepanjang hari.',
+    primaryLabel: 'Find your shade',
     primaryTo: '/katalog?kategori=cushion',
-    secondaryLabel: 'Lihat Base Favorit',
+    secondaryLabel: 'View complexion',
     secondaryTo: '/katalog?kategori=foundation',
     gradient: 'from-[#eee4e1] via-[#fbf7f5] to-[#fcf8f7]',
     accent: 'from-[#c7a5ad] to-[#b4546c]',
-    floating: 'Favorit Buat Daily Base',
+    floating: 'Complexion focus',
     backgroundImage: '/images/Hero/foundation-hero.jpg',
     backgroundPosition: '60% center',
     backgroundSize: '112%',
   },
   {
-    eyebrow: 'Final touch yang lagi ramai',
-    title: 'Finishing yang bikin makeup stay on dan tetap on point.',
-    description: 'Lip picks dan setting spray yang sering dipilih buat hasil akhir fresh, tahan lebih lama, dan siap diajak seharian.',
-    primaryLabel: 'Pilih Final Touch',
+    eyebrow: 'Finishing edit',
+    title: 'Sentuhan akhir yang menjaga makeup tetap refined lebih lama.',
+    description: 'Lip product dan setting spray pilihan untuk melengkapi tampilan dengan hasil akhir yang rapi, ringan, dan tahan lebih lama.',
+    primaryLabel: 'Explore lip edit',
     primaryTo: '/katalog?kategori=lip',
-    secondaryLabel: 'Cek yang Lagi Laku',
+    secondaryLabel: 'View setting spray',
     secondaryTo: '/katalog?kategori=setting-spray',
     gradient: 'from-[#f2e7e6] via-[#faf6f4] to-[#fcf8f7]',
     accent: 'from-[#c28c98] to-[#b4546c]',
-    floating: 'Fresh Finish Fav',
+    floating: 'Final refinement',
     backgroundImage: '/images/Hero/setting-spray-hero.jpg',
     backgroundPosition: 'center center',
   },
@@ -62,18 +62,18 @@ const HERO_BANNERS = [
 const TRUST_POINTS = [
   {
     icon: ShieldCheck,
-    title: 'Original, no drama',
-    description: 'Produk dari brand yang sudah kamu kenal dan aman dipakai sehari-hari.',
+    title: 'Original selection',
+    description: 'Produk dari brand terpercaya dengan kualitas yang lebih konsisten untuk pemakaian harian.',
   },
   {
     icon: Truck,
-    title: 'Packing aman, kirim gercep',
-    description: 'Dikemas rapi biar produk sampai dengan kondisi oke dan siap dipakai.',
+    title: 'Secured packing',
+    description: 'Setiap pesanan dikemas rapi agar sampai dalam kondisi yang tetap baik.',
   },
   {
-    icon: WandSparkles,
-    title: 'Kurasi yang gampang dipilih',
-    description: 'Pilihan dibuat ringkas supaya kamu nggak kelamaan bingung saat cari yang cocok.',
+    icon: CheckCircle2,
+    title: 'Curated to compare',
+    description: 'Produk ditata lebih jelas agar pilihan terasa lebih mudah dan terarah.',
   },
 ]
 
@@ -165,10 +165,10 @@ export default function HomePage() {
 
                       <div className="relative mt-8 flex flex-wrap gap-3">
                         <Badge variant="neutral" className="bg-white/88 backdrop-blur-sm">
-                          4.8/5 dari beauty lovers
+                          Rated 4.8/5 by customers
                         </Badge>
                         <Badge variant="success" className="bg-white/88 backdrop-blur-sm">
-                          Gratis ongkir min. Rp 99.000
+                          Free shipping min. Rp 99.000
                         </Badge>
                       </div>
                     </div>
@@ -204,12 +204,11 @@ export default function HomePage() {
       <PageContainer className="pt-12">
         <section>
           <SectionHeading
-            eyebrow="Featured picks"
-            title="Produk yang lagi sering masuk keranjang"
-            description="Cocok buat kamu yang pengin pilih cepat tanpa scroll terlalu jauh."
-            actionLabel="Lihat Semua"
+            eyebrow="Pilihan favorit"
+            title="Produk yang paling sering masuk keranjang"
+            description="Pilihan yang paling sering dilihat, disimpan, dan dipilih kembali."
+            actionLabel="Lihat semua"
             actionTo="/katalog?sort=terbaru"
-            icon={<Sparkles size={22} className="text-brand-500" />}
           />
 
           <div className="mt-6">
@@ -239,20 +238,20 @@ export default function HomePage() {
 
               <div className="relative z-10">
                 <Badge variant="neutral" className="border-white/20 bg-white/10 text-white">
-                  Lagi Dicari
+                  Curated categories
                 </Badge>
                 <h2 className="mt-5 max-w-xl font-display text-3xl font-bold leading-[1.08] sm:text-[2.65rem]">
-                  Mau cari cushion sampai setting spray? Semua ada di sini.
+                  Temukan kategori yang disusun untuk pilihan yang lebih cepat dan lebih tepat.
                 </h2>
                 <p className="mt-4 max-w-xl text-[15px] leading-8 text-white/80 sm:text-base">
-                  Kategori disusun biar kamu bisa bandingin lebih cepat dan langsung lanjut checkout saat sudah yakin.
+                  Dari complexion hingga finishing, setiap kategori ditata agar lebih mudah dipilih sebelum checkout.
                 </p>
                 <div className="mt-8 flex flex-wrap gap-3">
                   <Button as={Link} to="/katalog" variant="secondary" className="border-white/30 bg-white text-brand-600 hover:bg-surface-50">
-                    Lihat Semua Kategori
+                    Lihat kategori
                   </Button>
                   <Button as={Link} to="/checkout" variant="ghost" className="bg-white/10 text-white hover:bg-white/20">
-                    Lanjut ke Checkout
+                    Checkout
                   </Button>
                 </div>
               </div>
@@ -262,25 +261,25 @@ export default function HomePage() {
               {[
                 {
                   title: 'Complexion',
-                  desc: 'Base makeup yang gampang dibandingkan buat hasil smooth.',
+                  desc: 'Base makeup yang mudah dibandingkan untuk hasil akhir yang halus.',
                   to: '/katalog?kategori=cushion',
                   tone: 'from-[#fcf6f5] to-white',
                 },
                 {
                   title: 'Lip Picks',
-                  desc: 'Warna favorit buat daily look sampai last-minute touch up.',
+                  desc: 'Pilihan warna untuk daily look dan touch-up.',
                   to: '/katalog?kategori=lip',
                   tone: 'from-[#fdf5f7] to-white',
                 },
                 {
                   title: 'Mascara',
-                  desc: 'Pilihan praktis biar mata langsung kelihatan lebih hidup.',
+                  desc: 'Pilihan praktis untuk tampilan mata yang lebih tegas.',
                   to: '/katalog?kategori=mascara',
                   tone: 'from-[#faf6f4] to-white',
                 },
                 {
                   title: 'Setting Spray',
-                  desc: 'Kunci makeup biar tetap fresh lebih lama.',
+                  desc: 'Membantu makeup tetap rapi lebih lama.',
                   to: '/katalog?kategori=setting-spray',
                   tone: 'from-[#f8f2f3] to-white',
                 },
@@ -297,7 +296,7 @@ export default function HomePage() {
                     <p className="text-lg font-bold text-ink-900">{item.title}</p>
                     <p className="body-muted mt-2">{item.desc}</p>
                     <div className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-brand-600">
-                      Lihat Produk
+                      Lihat produk
                       <ArrowRight size={15} className="transition group-hover:translate-x-1" />
                     </div>
                   </div>
@@ -311,12 +310,11 @@ export default function HomePage() {
       <PageContainer className="pt-12">
         <section>
           <SectionHeading
-            eyebrow="Most wanted"
-            title="Favorit yang sering dicari, tinggal pilih"
-            description="Card dibuat ringkas biar nama produk, harga, dan CTA langsung kebaca."
-            actionLabel="Lihat Favorit"
+            eyebrow="Paling dicari"
+            title="Favorit yang paling sering dicari"
+            description="Pilihan favorit yang tampil lebih ringkas untuk memudahkan perbandingan."
+            actionLabel="Lihat favorit"
             actionTo="/katalog?sort=termahal"
-            icon={<Gem size={22} className="text-brand-500" />}
           />
 
           <div className="mt-6">
@@ -336,12 +334,11 @@ export default function HomePage() {
       <PageContainer className="pt-12">
         <section>
           <SectionHeading
-            eyebrow="New in"
-            title="Baru masuk dan siap kamu checkout duluan"
-            description="Biar kamu bisa cek item fresh tanpa harus muter terlalu lama."
-            actionLabel="Lihat New In"
+            eyebrow="Baru masuk"
+            title="Produk baru yang siap kamu lihat lebih dulu"
+            description="Lihat produk terbaru yang baru masuk ke koleksi Glossy."
+            actionLabel="Lihat yang baru"
             actionTo="/katalog?sort=terbaru"
-            icon={<Sparkles size={22} className="text-brand-500" />}
           />
 
           <div className="mt-6">

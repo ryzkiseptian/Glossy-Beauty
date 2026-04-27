@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ShippingRate extends Model
 {
@@ -29,5 +30,10 @@ class ShippingRate extends Model
     public function zone(): BelongsTo
     {
         return $this->belongsTo(ShippingZone::class, 'shipping_zone_id');
+    }
+
+    public function rules(): HasMany
+    {
+        return $this->hasMany(ShippingRateRule::class, 'shipping_method_id', 'shipping_method_id');
     }
 }

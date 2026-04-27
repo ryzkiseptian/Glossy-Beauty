@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Mail, MapPin, Sparkles } from 'lucide-react'
+import { ArrowRight, Mail, MapPin } from 'lucide-react'
 import { FEATURED_BRANDS, SITE_BRAND, SITE_CATEGORIES } from './siteContent'
 import BrandLogo from '../ui/BrandLogo'
 
@@ -22,11 +22,11 @@ export default function Footer() {
             </div>
 
             <p className="max-w-md text-sm leading-8 text-white/72">
-              {SITE_BRAND.shortDescription} {SITE_BRAND.tagline} buat kamu yang suka beauty picks yang niat tapi tetap gampang dipilih.
+              {SITE_BRAND.shortDescription} {SITE_BRAND.tagline} untuk tampilan beauty yang lebih terkurasi dan terasa rapi sejak awal.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              {['Original picks', 'Shade gampang dicek', 'Checkout sat-set', 'Siap daily look'].map((item) => (
+              {['Original selection', 'Refined shades', 'Effortless checkout', 'Daily essentials'].map((item) => (
                 <span
                   key={item}
                   className="rounded-full border border-white/10 bg-white/10 px-3 py-2 text-xs font-semibold text-white/80"
@@ -48,13 +48,13 @@ export default function Footer() {
             ))}
           </FooterColumn>
 
-          <FooterColumn title="Brand yang Lagi Dicari">
+          <FooterColumn title="Brand Pilihan">
             {FEATURED_BRANDS.slice(0, 6).map((item) => (
               <FooterLink key={item.label} to={item.href}>{item.label}</FooterLink>
             ))}
           </FooterColumn>
 
-          <FooterColumn title="Shortcut Belanja">
+          <FooterColumn title="Navigasi Belanja">
             {EXPLORE_LINKS.map((item) => (
               <FooterLink key={item.href} to={item.href}>{item.label}</FooterLink>
             ))}
@@ -63,7 +63,7 @@ export default function Footer() {
               to="/katalog"
               className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(180,84,108,0.2)] transition hover:bg-brand-600"
             >
-              Lihat Semua Produk
+              Lihat semua produk
               <ArrowRight size={16} />
             </Link>
           </FooterColumn>
@@ -71,7 +71,7 @@ export default function Footer() {
 
         <div className="mt-10 flex flex-col gap-4 border-t border-white/10 pt-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap gap-2">
-            {['Transfer', 'Dana', 'GoPay', 'OVO', 'COD'].map((item) => (
+            {['Transfer', 'Dana', 'GoPay', 'OVO', 'Virtual Account'].map((item) => (
               <span key={item} className="rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-white/72">
                 {item}
               </span>
@@ -79,15 +79,12 @@ export default function Footer() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-white/72">
-            <span className="text-sm">GLOSSY BEAUTY</span>
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5">
-              <Sparkles size={16} />
-            </span>
+            <span className="text-sm">Glossy Beauty: Unapologetic Beauty.❤️</span>
           </div>
         </div>
 
         <p className="mt-6 text-center text-xs leading-6 text-white/45">
-          © 2026 {SITE_BRAND.fullName}. Solusi belanja beauty paling simpel, sat-set, dan pas buat nemenin hari-harimu.
+          ©2026 {SITE_BRAND.fullName}. Curated beauty essentials for a more refined everyday routine.
         </p>
       </div>
     </footer>

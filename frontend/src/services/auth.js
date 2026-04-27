@@ -1,25 +1,15 @@
 import axios from 'axios'
 import api from './axios'
-import { useAuthStore } from '../store/authStore'
+import { getApiBaseUrl } from '../config/api'
 
 const publicApi = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'https://api.glossybeauty.site/api',
+  baseURL: getApiBaseUrl(),
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
   withCredentials: true,
 })
-
-const authConfig = (token) => {
-  const activeToken = (token ?? useAuthStore.getState().token ?? '').trim()
-
-  if (!activeToken) return {}
-
-  return {
-    headers: { Authorization: `Bearer ${activeToken}` },
-  }
-}
 
 const normalizePayload = (payload) => {
   if (typeof payload !== 'string') return payload
@@ -51,17 +41,17 @@ export const resendOtp = async (data) => {
   return normalizePayload(res.data)
 }
 
-export const logout = async (token) => {
-  const res = await api.post('/logout', {}, authConfig(token))
+export const logout = async () => {
+  const res = await api.post('/logout')
   return res.data
 }
 
-export const updateProfile = async (data, token) => {
-  const res = await api.put('/profile', data, authConfig(token))
+export const updateProfile = async (data) => {
+  const res = await api.put('/profile', data)
   return res.data
 }
 
-export const getMe = async (token) => {
-  const res = await api.get('/me', authConfig(token))
+export const getMe = async () => {
+  const res = await api.get('/me')
   return res.data
 }

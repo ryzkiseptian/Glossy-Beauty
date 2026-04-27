@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -7,7 +7,6 @@ import {
   List,
   Search,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { getKategori, getProduk } from '../services/produk'
@@ -24,7 +23,7 @@ const SORT_OPTIONS = [
   { value: 'terlaris', label: 'Paling dicari' },
   { value: 'terbaru', label: 'Terbaru' },
   { value: 'termurah', label: 'Harga termurah' },
-  { value: 'termahal', label: 'Harga Tertinggi' },
+  { value: 'termahal', label: 'Harga tertinggi' },
 ]
 
 const formatRp = (n) => 'Rp ' + Number(n).toLocaleString('id-ID')
@@ -90,7 +89,7 @@ function CatalogListItem({ produk }) {
           )}
           <h3 className="text-xl font-bold text-ink-900">{produk.nama_produk}</h3>
           <p className="body-muted mt-2 line-clamp-2 max-w-2xl">
-            {produk.deskripsi || 'Beauty pick yang gampang dipilih buat daily look atau touch-up.'}
+            {produk.deskripsi || 'Pilihan yang cocok untuk daily look atau touch-up.'}
           </p>
         </div>
 
@@ -101,7 +100,7 @@ function CatalogListItem({ produk }) {
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-full bg-surface-100 px-4 py-2 text-sm font-semibold text-brand-600">
-            Cek Detail
+            Lihat detail
             <ArrowRight size={16} className="transition group-hover:translate-x-1" />
           </div>
         </div>
@@ -112,25 +111,27 @@ function CatalogListItem({ produk }) {
 
 export default function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const [search, setSearch] = useState(searchParams.get('q') || '')
-  const [kategoriAktif, setKategoriAktif] = useState(searchParams.get('kategori') || '')
-  const [sort, setSort] = useState(searchParams.get('sort') || 'terlaris')
   const [hargaRange, setHargaRange] = useState([0, 1000000])
   const [viewMode, setViewMode] = useState('grid')
+  const search = searchParams.get('q') || ''
+  const kategoriAktif = searchParams.get('kategori') || ''
+  const sort = searchParams.get('sort') || 'terlaris'
 
-  useEffect(() => {
-    setSearch(searchParams.get('q') || '')
-    setKategoriAktif(searchParams.get('kategori') || '')
-    setSort(searchParams.get('sort') || 'terlaris')
-  }, [searchParams])
+  const updateCatalogParams = (updates) => {
+    const nextParams = new URLSearchParams(searchParams)
 
-  useEffect(() => {
-    const params = {}
-    if (search) params.q = search
-    if (kategoriAktif) params.kategori = kategoriAktif
-    if (sort !== 'terlaris') params.sort = sort
-    setSearchParams(params)
-  }, [search, kategoriAktif, sort, setSearchParams])
+    Object.entries(updates).forEach(([key, value]) => {
+      const normalizedValue = typeof value === 'string' ? value.trim() : value
+
+      if (!normalizedValue || (key === 'sort' && normalizedValue === 'terlaris')) {
+        nextParams.delete(key)
+      } else {
+        nextParams.set(key, String(normalizedValue))
+      }
+    })
+
+    setSearchParams(nextParams, { replace: true })
+  }
 
   const { data: kategoriList = [] } = useQuery({
     queryKey: ['kategori'],
@@ -155,41 +156,35 @@ export default function CatalogPage() {
   const products = data?.data || []
   const totalData = data?.total || products.length
 
-  const activeFilterBadges = useMemo(() => {
-    const badges = []
+  const activeFilterBadges = []
 
-    if (kategoriAktif) {
-      badges.push({
-        key: 'kategori',
-        label: kategoriList.find((item) => item.slug === kategoriAktif)?.nama_kategori || kategoriAktif,
-        onRemove: () => setKategoriAktif(''),
-      })
-    }
+  if (kategoriAktif) {
+    activeFilterBadges.push({
+      key: 'kategori',
+      label: kategoriList.find((item) => item.slug === kategoriAktif)?.nama_kategori || kategoriAktif,
+      onRemove: () => updateCatalogParams({ kategori: '' }),
+    })
+  }
 
-    if (hargaRange[0] > 0 || hargaRange[1] < 1000000) {
-      badges.push({
-        key: 'harga',
-        label: `${formatRp(hargaRange[0])} - ${formatRp(hargaRange[1])}`,
-        onRemove: () => setHargaRange([0, 1000000]),
-      })
-    }
+  if (hargaRange[0] > 0 || hargaRange[1] < 1000000) {
+    activeFilterBadges.push({
+      key: 'harga',
+      label: `${formatRp(hargaRange[0])} - ${formatRp(hargaRange[1])}`,
+      onRemove: () => setHargaRange([0, 1000000]),
+    })
+  }
 
-    if (search) {
-      badges.push({
-        key: 'search',
-        label: `Cari: ${search}`,
-        onRemove: () => setSearch(''),
-      })
-    }
-
-    return badges
-  }, [kategoriAktif, kategoriList, hargaRange, search])
+  if (search) {
+    activeFilterBadges.push({
+      key: 'search',
+      label: `Cari: ${search}`,
+      onRemove: () => updateCatalogParams({ q: '' }),
+    })
+  }
 
   const resetFilters = () => {
-    setKategoriAktif('')
+    setSearchParams({}, { replace: true })
     setHargaRange([0, 1000000])
-    setSearch('')
-    setSort('terlaris')
   }
 
   return (
@@ -197,10 +192,9 @@ export default function CatalogPage() {
       <PageContainer className="pt-8">
         <section className="rounded-[2rem] border border-surface-200 bg-white p-6 shadow-card sm:p-8">
           <SectionHeading
-            eyebrow="Cari beauty picks"
-            title="Cari produk tanpa ribet, pilih yang paling cocok"
-            description="Filter, search, dan sorting dibuat jelas biar kamu nggak kelamaan muter."
-            icon={<Sparkles size={22} className="text-brand-500" />}
+            eyebrow="Katalog"
+            title="Cari produk yang paling sesuai"
+            description="Gunakan filter, pencarian, dan urutan produk untuk menemukan pilihan yang paling sesuai."
           />
 
           <div className="mt-6 grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start">
@@ -211,7 +205,7 @@ export default function CatalogPage() {
                     <SlidersHorizontal size={16} />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-ink-900">Filter biar makin pas</p>
+                    <p className="text-sm font-bold text-ink-900">Filter</p>
                     <p className="text-xs text-ink-500">{activeFilterBadges.length} filter aktif</p>
                   </div>
                 </div>
@@ -228,20 +222,20 @@ export default function CatalogPage() {
                   <div className="flex flex-col gap-2">
                     <button
                       type="button"
-                      onClick={() => setKategoriAktif('')}
+                      onClick={() => updateCatalogParams({ kategori: '' })}
                       className={`rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${
                         !kategoriAktif
                           ? 'border-brand-200 bg-brand-50 text-brand-600'
                           : 'border-surface-200 bg-white text-ink-700 hover:border-brand-200 hover:bg-surface-50/60'
                       }`}
                     >
-                      Lihat semua kategori
+                      Semua kategori
                     </button>
                     {kategoriList.map((kategori) => (
                       <button
                         key={kategori.id_kategori}
                         type="button"
-                        onClick={() => setKategoriAktif(kategori.slug)}
+                        onClick={() => updateCatalogParams({ kategori: kategori.slug })}
                         className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${
                           kategoriAktif === kategori.slug
                             ? 'border-brand-200 bg-brand-50 text-brand-600'
@@ -318,14 +312,14 @@ export default function CatalogPage() {
                       <Search size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-400" />
                       <Input
                         value={search}
-                        onChange={(event) => setSearch(event.target.value)}
+                        onChange={(event) => updateCatalogParams({ q: event.target.value })}
                         placeholder="Cari produk, shade, atau brand favorit..."
                         className="pl-11 pr-11"
                       />
                       {search && (
                         <button
                           type="button"
-                          onClick={() => setSearch('')}
+                          onClick={() => updateCatalogParams({ q: '' })}
                           className="absolute right-4 top-1/2 -translate-y-1/2 text-ink-500"
                         >
                           <X size={16} />
@@ -338,7 +332,7 @@ export default function CatalogPage() {
                         <button
                           key={option.value}
                           type="button"
-                          onClick={() => setSort(option.value)}
+                          onClick={() => updateCatalogParams({ sort: option.value })}
                           className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
                             sort === option.value
                               ? 'bg-white text-brand-600 shadow-[0_10px_20px_rgba(180,84,108,0.12)]'
@@ -378,7 +372,7 @@ export default function CatalogPage() {
                   <div className="flex flex-col gap-3 border-t border-surface-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="body-muted">
                       Menampilkan <span className="font-bold text-ink-900">{products.length}</span> dari{' '}
-                      <span className="font-bold text-ink-900">{totalData}</span> produk yang cocok
+                      <span className="font-bold text-ink-900">{totalData}</span> produk yang sesuai
                     </p>
 
                     <div className="flex flex-wrap gap-2">
@@ -405,12 +399,12 @@ export default function CatalogPage() {
                   <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-surface-100 text-brand-600">
                     <Search size={24} />
                   </div>
-                  <h3 className="heading-section">Belum nemu yang cocok</h3>
+                  <h3 className="heading-section">Produk belum ditemukan</h3>
                   <p className="body-muted mx-auto mt-3 max-w-md">
-                    Coba ganti kata kunci atau reset filter biar pilihan yang muncul lebih pas.
+                    Ubah kata kunci atau reset filter untuk melihat pilihan lainnya.
                   </p>
                   <Button onClick={resetFilters} className="mt-6">
-                    Reset & Lihat Semua
+                    Reset filter
                   </Button>
                 </div>
               ) : viewMode === 'grid' ? (
