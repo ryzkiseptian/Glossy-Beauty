@@ -74,13 +74,16 @@ export default function ProductDetailPage() {
   const hasAnyShade = shades.length > 0
   const hasShadeOptions = shades.length > 1
   const selectedShadeId = selectedShadeState.key === productContextKey ? selectedShadeState.id : null
-  const selectedShade = shades.find((shade) => shade.id_shade === selectedShadeId) || shades[0] || null
+  const selectedShade = hasShadeOptions
+    ? shades.find((shade) => shade.id_shade === selectedShadeId) || null
+    : shades[0] || null
   const qty = qtyState.key === productContextKey ? qtyState.value : 1
-  const displayPrice = selectedShade?.harga ?? produk?.harga ?? 0
+  const displayPrice = selectedShade?.harga ?? produk?.harga_mulai ?? produk?.harga ?? 0
   const displayStock = selectedShade?.stok ?? produk?.stok ?? 0
+  const showPriceFrom = !selectedShadeId && Boolean(produk?.punya_variasi_harga)
   const isAvailable = displayStock > 0
   const imageCandidates = resolveProductImageCandidates(produk, selectedShade)
-  const galleryImages = [...new Set(imageCandidates)].filter(Boolean)
+  const galleryImages = [...new Set(imageCandidates)].filter((image) => Boolean(image) && image !== FALLBACK_PRODUCT_IMAGE)
   const thumbnailImages = galleryImages.slice(0, 4)
   const imageContextKey = `${productContextKey}:${selectedShade?.id_shade || 'default'}`
   const imageIndex = imageState.key === imageContextKey ? imageState.index : 0
@@ -237,7 +240,7 @@ export default function ProductDetailPage() {
               </div>
 
               {thumbnailImages.length > 1 && (
-                <div className="mt-4 grid grid-cols-4 gap-3">
+                <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
                   {thumbnailImages.map((image, index) => (
                     <button
                       key={`${image}-${index}`}
@@ -308,7 +311,7 @@ export default function ProductDetailPage() {
 
               <div className="mt-6 rounded-[1.75rem] border border-surface-200 bg-[linear-gradient(135deg,rgba(248,242,243,0.95),rgba(255,255,255,0.98))] p-5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">
-                  Harga yang dipilih
+                  {showPriceFrom ? 'Harga mulai' : 'Harga yang dipilih'}
                 </p>
                 <div className="mt-3 flex flex-wrap items-end gap-3">
                   <p className="price-display text-4xl">
@@ -322,6 +325,11 @@ export default function ProductDetailPage() {
                   {!hasAnyShade && (
                     <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink-700">
                       Tanpa pilihan shade
+                    </span>
+                  )}
+                  {hasShadeOptions && !selectedShade && (
+                    <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-ink-700">
+                      Pilih shade untuk lihat harga final
                     </span>
                   )}
                 </div>
@@ -362,7 +370,7 @@ export default function ProductDetailPage() {
                   </div>
 
                   {selectedShade && hasShadeOptions && (
-                    <div className="rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-600">
+                    <div className="max-w-full rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-600">
                       Dipilih: {selectedShade.nama_shade}
                     </div>
                   )}
@@ -381,13 +389,15 @@ export default function ProductDetailPage() {
                             setSelectedShadeState({ key: productContextKey, id: shade.id_shade })
                             setQtyState({ key: productContextKey, value: 1 })
                           }}
-                          className={`rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${
+                          className={`max-w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${
                             active
                               ? 'border-brand-200 bg-brand-50 text-brand-600 shadow-[0_12px_24px_rgba(180,84,108,0.14)]'
                               : 'border-surface-200 bg-white text-ink-800 hover:border-brand-200 hover:bg-surface-50/70'
                           }`}
                         >
-                          {shade.nama_shade}
+                          <span className="block max-w-[11.5rem] truncate sm:max-w-none">
+                            {shade.nama_shade}
+                          </span>
                         </button>
                       )
                     })}
@@ -395,8 +405,10 @@ export default function ProductDetailPage() {
                 ) : (
                   <div className="body-muted rounded-[1.25rem] border border-dashed border-brand-200 bg-brand-50/60 px-4 py-4">
                     {hasAnyShade
-                      ? `Shade ${selectedShade?.nama_shade || 'default'} dipilih sebagai default. Stok dan harga di atas menjadi acuan pesanan.`
-                        : 'Produk ini dapat langsung dibeli tanpa memilih shade. Stok dan harga di atas menjadi acuan pesanan.'}
+                      ? selectedShade
+                        ? `Shade ${selectedShade.nama_shade} dipilih. Stok dan harga di atas menjadi acuan pesanan.`
+                        : 'Produk ini punya beberapa shade. Pilih salah satu shade untuk melihat harga final dan melanjutkan pesanan.'
+                      : 'Produk ini dapat langsung dibeli tanpa memilih shade. Stok dan harga di atas menjadi acuan pesanan.'}
                   </div>
                 )}
               </div>

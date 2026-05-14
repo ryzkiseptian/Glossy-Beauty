@@ -1,0 +1,10 @@
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+*.pid
+
+.idea/
+.vscode/
+.fleet/
+.zed/

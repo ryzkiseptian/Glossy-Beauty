@@ -3,160 +3,122 @@
 namespace Tests\Feature;
 
 use App\Models\ProductVariant;
-use App\Models\ShippingMethod;
-use App\Models\ShippingRateRule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ShippingQuoteTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_bekasi_quote_uses_district_and_subdistrict_to_return_detailed_shipping_options(): void
+    protected function setUp(): void
     {
-        $response = $this->postJson('/api/shipping/quote', [
-            'city' => 'Bekasi',
-            'district' => 'Bekasi Selatan',
-            'subdistrict' => 'Kayuringin Jaya',
-            'postal_code' => '17144',
-            'subtotal' => 75000,
+        parent::setUp();
+
+        config([
+            'rajaongkir.api_key' => 'test-rajaongkir-key',
+            'rajaongkir.origin_subdistrict_id' => 501,
+            'rajaongkir.origin_label' => 'Gudang Glossy Bekasi',
+            'rajaongkir.couriers' => ['jne', 'jnt'],
         ]);
-
-        $response->assertOk()
-            ->assertJsonPath('zone.code', 'JABODETABEK')
-            ->assertJsonPath('locality.code', 'BEKASI_CITY');
-
-        $options = collect($response->json('options'));
-
-        $this->assertTrue(
-            $options->contains(fn (array $option) => $option['courier_code'] === 'GOSEND' && $option['service_code'] === 'SAME' && $option['etd_label'] === 'Hari ini'),
-            'GoSend same day seharusnya muncul untuk Bekasi dan area Jabodetabek.'
-        );
-
-        $this->assertTrue(
-            $options->contains(fn (array $option) => $option['courier_code'] === 'GRAB' && $option['service_code'] === 'INST' && $option['etd_label'] === 'Hari ini'),
-            'Grab instant seharusnya muncul untuk Bekasi dan area Jabodetabek.'
-        );
-
-        $this->assertTrue(
-            $options->contains(fn (array $option) => $option['courier_code'] === 'JNE' && $option['service_code'] === 'CARGO'),
-            'Layanan cargo seharusnya tersedia di daftar pengiriman.'
-        );
-
-        $this->assertTrue(
-            $options->contains(fn (array $option) => $option['courier_code'] === 'JNE' && $option['service_code'] === 'YES'),
-            'Paket next day JNE seharusnya ikut tersedia.'
-        );
     }
 
-    public function test_bekasi_regency_quote_applies_higher_local_express_pricing_than_bekasi_city(): void
+    public function test_shipping_locations_proxy_rajaongkir_hierarchy_endpoints(): void
     {
-        $cityQuote = $this->postJson('/api/shipping/quote', [
-            'city' => 'Bekasi',
-            'district' => 'Bekasi Selatan',
-            'subdistrict' => 'Kayuringin Jaya',
-            'postal_code' => '17144',
-            'subtotal' => 75000,
-        ])->assertOk();
-
-        $regencyQuote = $this->postJson('/api/shipping/quote', [
-            'city' => 'Bekasi',
-            'district' => 'Cikarang Barat',
-            'subdistrict' => 'Telajung',
-            'postal_code' => '17530',
-            'subtotal' => 75000,
-        ])->assertOk()
-            ->assertJsonPath('locality.code', 'BEKASI_REGENCY');
-
-        $citySameDay = collect($cityQuote->json('options'))
-            ->first(fn (array $option) => $option['courier_code'] === 'GOSEND' && $option['service_code'] === 'SAME');
-        $regencySameDay = collect($regencyQuote->json('options'))
-            ->first(fn (array $option) => $option['courier_code'] === 'GOSEND' && $option['service_code'] === 'SAME');
-
-        $this->assertNotNull($citySameDay);
-        $this->assertNotNull($regencySameDay);
-        $this->assertGreaterThan($citySameDay['price'], $regencySameDay['price']);
-    }
-
-    public function test_non_jabodetabek_quote_keeps_local_instant_couriers_hidden(): void
-    {
-        $response = $this->postJson('/api/shipping/quote', [
-            'city' => 'Bandung',
-            'district' => 'Coblong',
-            'subdistrict' => 'Dago',
-            'postal_code' => '40135',
-            'subtotal' => 75000,
+        Http::fake([
+            'https://rajaongkir.komerce.id/api/v1/destination/province' => Http::response([
+                'data' => [
+                    ['id' => 12, 'name' => 'Jawa Barat'],
+                ],
+            ], 200),
+            'https://rajaongkir.komerce.id/api/v1/destination/city/12' => Http::response([
+                'data' => [
+                    ['id' => 1201, 'name' => 'Kota Bekasi'],
+                ],
+            ], 200),
+            'https://rajaongkir.komerce.id/api/v1/destination/district/1201' => Http::response([
+                'data' => [
+                    ['id' => 120101, 'name' => 'Bekasi Selatan'],
+                ],
+            ], 200),
+            'https://rajaongkir.komerce.id/api/v1/destination/sub-district/120101' => Http::response([
+                'data' => [
+                    ['id' => 12010101, 'name' => 'Kayuringin Jaya', 'zip_code' => '17144'],
+                ],
+            ], 200),
         ]);
 
-        $response->assertOk()
-            ->assertJsonPath('zone.code', 'JAWA');
+        $this->getJson('/api/shipping/locations/provinces')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', 12)
+            ->assertJsonPath('data.0.name', 'Jawa Barat');
 
-        $options = collect($response->json('options'));
+        $this->getJson('/api/shipping/locations/cities/12')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', 1201)
+            ->assertJsonPath('data.0.name', 'Kota Bekasi');
 
-        $this->assertFalse(
-            $options->contains(fn (array $option) => in_array($option['courier_code'], ['GOSEND', 'GRAB'], true)),
-            'Kurir instant lokal tidak seharusnya tampil di luar zona Jabodetabek.'
-        );
+        $this->getJson('/api/shipping/locations/districts/1201')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', 120101)
+            ->assertJsonPath('data.0.name', 'Bekasi Selatan');
 
-        $this->assertTrue(
-            $options->contains(fn (array $option) => $option['courier_code'] === 'JNE' && $option['service_code'] === 'CARGO'),
-            'Opsi cargo nasional tetap perlu tersedia untuk kota luar Jabodetabek.'
-        );
+        $this->getJson('/api/shipping/locations/subdistricts/120101')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', 12010101)
+            ->assertJsonPath('data.0.name', 'Kayuringin Jaya')
+            ->assertJsonPath('data.0.postal_code', '17144');
     }
 
-    public function test_shipping_quote_can_apply_operational_rule_from_internal_data(): void
-    {
-        $method = ShippingMethod::query()
-            ->where('code', 'GOSEND')
-            ->where('service_code', 'SAME')
-            ->firstOrFail();
-
-        ShippingRateRule::query()->create([
-            'shipping_zone_id' => null,
-            'shipping_method_id' => $method->id,
-            'locality_code' => 'BEKASI_CITY',
-            'service_family' => 'same_day',
-            'postal_code_prefix' => '1714',
-            'price_adjustment' => 2500,
-            'description' => 'Surcharge internal untuk area operasional tertentu di Bekasi.',
-            'is_active' => true,
-            'sort_order' => 200,
-        ]);
-
-        $response = $this->postJson('/api/shipping/quote', [
-            'city' => 'Bekasi',
-            'district' => 'Bekasi Selatan',
-            'subdistrict' => 'Kayuringin Jaya',
-            'postal_code' => '17144',
-            'subtotal' => 75000,
-        ]);
-
-        $response->assertOk();
-
-        $option = collect($response->json('options'))
-            ->first(fn (array $item) => $item['courier_code'] === 'GOSEND' && $item['service_code'] === 'SAME');
-
-        $this->assertNotNull($option);
-        $this->assertSame(20500.0, (float) $option['price']);
-        $this->assertSame(1, (int) $option['operational_rule_count']);
-    }
-
-    public function test_heavy_package_filters_out_local_instant_services_and_returns_package_summary(): void
+    public function test_shipping_quote_aggregates_rajaongkir_couriers_and_sends_origin_destination_weight(): void
     {
         $variant = ProductVariant::query()
             ->where('is_active', true)
             ->firstOrFail();
 
         $variant->update([
-            'weight_grams' => 4500,
-            'length_cm' => 28,
-            'width_cm' => 22,
-            'height_cm' => 18,
+            'weight_grams' => 1500,
+            'length_cm' => 20,
+            'width_cm' => 15,
+            'height_cm' => 10,
+        ]);
+
+        Http::fake([
+            'https://rajaongkir.komerce.id/api/v1/calculate/domestic-cost' => Http::sequence()
+                ->push([
+                    'data' => [
+                        [
+                            'name' => 'JNE',
+                            'code' => 'jne',
+                            'service' => 'REG',
+                            'description' => 'Layanan Reguler',
+                            'cost' => 18000,
+                            'etd' => '2-3',
+                        ],
+                    ],
+                ], 200)
+                ->push([
+                    'data' => [
+                        [
+                            'name' => 'J&T Express',
+                            'code' => 'jnt',
+                            'service' => 'EZ',
+                            'description' => 'Layanan EZ',
+                            'cost' => 16000,
+                            'etd' => '2-3',
+                        ],
+                    ],
+                ], 200),
         ]);
 
         $response = $this->postJson('/api/shipping/quote', [
-            'city' => 'Bekasi',
+            'province_id' => 12,
+            'province' => 'Jawa Barat',
+            'city_id' => 1201,
+            'city' => 'Kota Bekasi',
+            'district_id' => 120101,
             'district' => 'Bekasi Selatan',
+            'subdistrict_id' => 12010101,
             'subdistrict' => 'Kayuringin Jaya',
             'postal_code' => '17144',
             'subtotal' => 75000,
@@ -170,62 +132,116 @@ class ShippingQuoteTest extends TestCase
         ]);
 
         $response->assertOk()
-            ->assertJsonPath('package.item_count', 2);
+            ->assertJsonPath('destination.city', 'Kota Bekasi')
+            ->assertJsonPath('origin.subdistrict_id', 501)
+            ->assertJsonPath('package.item_count', 2)
+            ->assertJsonPath('options.0.id', 'jnt:ez')
+            ->assertJsonPath('options.0.price', 16000)
+            ->assertJsonPath('options.1.id', 'jne:reg')
+            ->assertJsonPath('options.1.price', 18000);
 
-        $options = collect($response->json('options'));
+        Http::assertSentCount(2);
+        Http::assertSent(function ($request) {
+            if (! str_contains($request->url(), '/calculate/domestic-cost')) {
+                return false;
+            }
 
-        $this->assertFalse(
-            $options->contains(fn (array $option) => $option['service_code'] === 'INST'),
-            'Layanan instant tidak seharusnya tersedia untuk paket berat atau oversize.'
-        );
-
-        $this->assertTrue(
-            $options->contains(fn (array $option) => $option['service_code'] === 'CARGO'),
-            'Layanan cargo harus tetap tersedia untuk paket berat.'
-        );
+            return $request->hasHeader('key', 'test-rajaongkir-key')
+                && (int) $request['origin'] === 501
+                && (int) $request['destination'] === 12010101
+                && (int) $request['weight'] >= 3000;
+        });
     }
 
-    public function test_sulawesi_destination_resolves_to_regional_zone_and_still_returns_shipping_options(): void
+    public function test_shipping_quote_requires_origin_configuration(): void
     {
+        config(['rajaongkir.origin_subdistrict_id' => null]);
+
+        $this->postJson('/api/shipping/quote', [
+            'province_id' => 12,
+            'province' => 'Jawa Barat',
+            'city_id' => 1201,
+            'city' => 'Kota Bekasi',
+            'district_id' => 120101,
+            'district' => 'Bekasi Selatan',
+            'subdistrict_id' => 12010101,
+            'subdistrict' => 'Kayuringin Jaya',
+            'postal_code' => '17144',
+        ])
+            ->assertStatus(503);
+    }
+
+    public function test_shipping_quote_keeps_light_package_weight_below_one_kilogram_when_applicable(): void
+    {
+        $variant = ProductVariant::query()
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $variant->update([
+            'weight_grams' => 250,
+            'length_cm' => 12,
+            'width_cm' => 10,
+            'height_cm' => 8,
+        ]);
+
+        Http::fake([
+            'https://rajaongkir.komerce.id/api/v1/calculate/domestic-cost' => Http::sequence()
+                ->push([
+                    'data' => [
+                        [
+                            'name' => 'JNE',
+                            'code' => 'jne',
+                            'service' => 'REG',
+                            'description' => 'Layanan Reguler',
+                            'cost' => 9000,
+                            'etd' => '2-3',
+                        ],
+                    ],
+                ], 200)
+                ->push([
+                    'data' => [
+                        [
+                            'name' => 'J&T Express',
+                            'code' => 'jnt',
+                            'service' => 'EZ',
+                            'description' => 'Layanan EZ',
+                            'cost' => 8500,
+                            'etd' => '2-3',
+                        ],
+                    ],
+                ], 200),
+        ]);
+
         $response = $this->postJson('/api/shipping/quote', [
-            'city' => 'Makassar',
-            'district' => 'Panakkukang',
-            'subdistrict' => 'Masale',
-            'postal_code' => '90231',
-            'subtotal' => 125000,
+            'province_id' => 12,
+            'province' => 'Jawa Barat',
+            'city_id' => 1201,
+            'city' => 'Kota Bekasi',
+            'district_id' => 120101,
+            'district' => 'Bekasi Selatan',
+            'subdistrict_id' => 12010101,
+            'subdistrict' => 'Kayuringin Jaya',
+            'postal_code' => '17144',
+            'subtotal' => 50000,
+            'items' => [
+                [
+                    'product_id' => $variant->product_id,
+                    'variant_id' => $variant->id,
+                    'quantity' => 1,
+                ],
+            ],
         ]);
 
         $response->assertOk()
-            ->assertJsonPath('zone.code', 'SULAWESI');
+            ->assertJsonPath('package.actual_weight_grams', 250)
+            ->assertJsonPath('package.chargeable_weight_grams', 250);
 
-        $options = collect($response->json('options'));
+        Http::assertSent(function ($request) {
+            if (! str_contains($request->url(), '/calculate/domestic-cost')) {
+                return false;
+            }
 
-        $this->assertTrue($options->isNotEmpty(), 'Alamat Sulawesi harus tetap mendapatkan opsi pengiriman.');
-        $this->assertTrue(
-            $options->contains(fn (array $option) => in_array($option['service_code'], ['REG', 'CARGO', 'ECO', 'YES', 'BEST', 'NEXT', 'KILAT'], true)),
-            'Minimal harus ada layanan reguler, next day, economy, atau cargo untuk area Sulawesi.'
-        );
-    }
-
-    public function test_papua_destination_resolves_to_regional_zone_and_still_returns_shipping_options(): void
-    {
-        $response = $this->postJson('/api/shipping/quote', [
-            'city' => 'Jayapura',
-            'district' => 'Abepura',
-            'subdistrict' => 'Kota Baru',
-            'postal_code' => '99351',
-            'subtotal' => 125000,
-        ]);
-
-        $response->assertOk()
-            ->assertJsonPath('zone.code', 'PAPUA_MALUKU');
-
-        $options = collect($response->json('options'));
-
-        $this->assertTrue($options->isNotEmpty(), 'Alamat Papua harus tetap mendapatkan opsi pengiriman.');
-        $this->assertTrue(
-            $options->contains(fn (array $option) => $option['service_code'] === 'CARGO'),
-            'Area Papua/Maluku minimal harus menyediakan cargo sebagai opsi nasional.'
-        );
+            return (int) $request['weight'] === 250;
+        });
     }
 }

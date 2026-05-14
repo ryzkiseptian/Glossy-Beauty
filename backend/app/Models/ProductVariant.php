@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class ProductVariant extends Model
 {
@@ -11,6 +12,7 @@ class ProductVariant extends Model
 
     protected $fillable = [
         'product_id',
+        'primary_supplier_id',
         'shade_name',
         'shade_code',
         'sku',
@@ -59,6 +61,11 @@ class ProductVariant extends Model
         return $this->belongsTo(Product::class);
     }
 
+    public function primarySupplier()
+    {
+        return $this->belongsTo(Supplier::class, 'primary_supplier_id');
+    }
+
     public function getShadeNameAttribute($value): string
     {
         return $value ?: (string) ($this->attributes['name'] ?? '');
@@ -80,5 +87,30 @@ class ProductVariant extends Model
         }
 
         return (float) ($this->product?->price ?? 0);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (self $variant) {
+            if ($variant->isForceDeleting() || ! $variant->exists) {
+                return;
+            }
+
+            $archivedSlug = sprintf(
+                '%s--deleted-%s-%s',
+                $variant->slug ?: Str::slug($variant->shade_name ?: $variant->name ?: 'shade'),
+                $variant->id,
+                Str::lower(Str::random(6))
+            );
+
+            $archivedSku = $variant->sku
+                ? Str::limit($variant->sku . '--DELETED-' . $variant->id . '-' . Str::upper(Str::random(4)), 100, '')
+                : null;
+
+            $variant->forceFill([
+                'slug' => Str::limit($archivedSlug, 255, ''),
+                'sku' => $archivedSku,
+            ])->saveQuietly();
+        });
     }
 }

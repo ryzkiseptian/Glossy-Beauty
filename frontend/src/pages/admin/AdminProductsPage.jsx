@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, Pencil, Plus, RefreshCcw, Search, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Pencil, Plus, RefreshCcw, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   createAdminProductVariant,
@@ -16,6 +16,19 @@ import {
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import { InlineLoader } from '../../components/ui/PageState'
+import {
+  ADMIN_BUTTON_CLASS,
+  ADMIN_SELECT_CLASS,
+  AdminAuditMeta,
+  AdminEmptyState,
+  AdminFormField,
+  AdminPageHeader,
+  AdminPagination,
+  AdminPanel,
+  AdminSearchField,
+  AdminSectionHeader,
+  AdminStatCard,
+} from '../../components/admin/AdminPrimitives'
 import { cn } from '../../utils/cn'
 
 const formatRp = (value) => `Rp ${Number(value || 0).toLocaleString('id-ID')}`
@@ -30,16 +43,16 @@ const formatPackageMetrics = ({ weight_grams, length_cm, width_cm, height_cm }) 
     return 'Belum diatur'
   }
 
-  return `${weight || 0} g • ${length || 0} x ${width || 0} x ${height || 0} cm`
+  return `${weight || 0} g | ${length || 0} x ${width || 0} x ${height || 0} cm`
 }
-const SELECT_CLASS =
-  'w-full rounded-lg border border-surface-200 bg-white px-3 py-2.5 text-sm text-ink-900 outline-none transition focus:border-brand-300 focus:ring-2 focus:ring-brand-100'
 const AUTO_INPUT_CLASS = 'bg-surface-50 font-medium text-ink-900'
-const ADMIN_BUTTON_CLASS = 'rounded-md'
 const DEFAULT_VARIANT_FORM = {
   shade_name: '',
+  shade_code: '',
+  sku: '',
   stock: '0',
   price: '',
+  primary_supplier_id: '',
   weight_grams: '',
   length_cm: '',
   width_cm: '',
@@ -60,6 +73,7 @@ const DEFAULT_FORM = {
   image: '',
   category_id: '',
   brand_id: '',
+  primary_supplier_id: '',
   is_active: true,
 }
 
@@ -101,6 +115,37 @@ function getProductStatusMeta(isActive) {
         label: 'Nonaktif',
         className: 'admin-status-pill admin-status-inactive',
     }
+}
+
+function getOperationalStatusMeta(status) {
+  switch (status) {
+    case 'ready':
+      return {
+        label: 'Siap operasional',
+        className: 'admin-status-pill admin-status-active',
+      }
+    case 'needs_purchase_history':
+      return {
+        label: 'Belum ada PO masuk',
+        className: 'admin-status-pill border-warning-100 bg-warning-50 text-warning-700',
+      }
+    case 'inactive':
+      return {
+        label: 'Nonaktif',
+        className: 'admin-status-pill admin-status-inactive',
+      }
+    default:
+      return {
+        label: 'Perlu supplier',
+        className: 'admin-status-pill border-danger-100 bg-danger-50 text-danger-600',
+      }
+  }
+}
+
+function resolveSupplierLinkLabel(product) {
+  if (product.has_direct_supplier) return 'Supplier produk langsung'
+  if (product.has_effective_supplier_assignment) return 'Mengandalkan supplier shade'
+  return 'Belum tertaut'
 }
 
 function compareProducts(a, b) {
@@ -168,9 +213,25 @@ export default function AdminProductsPage() {
   const lastPage = data?.last_page || 1
   const categories = useMemo(() => options?.categories || [], [options?.categories])
   const brands = useMemo(() => options?.brands || [], [options?.brands])
+  const suppliers = useMemo(() => options?.suppliers || [], [options?.suppliers])
   const pricing = useMemo(
     () => options?.pricing || { fallback_base: 99000, category_base: {}, brand_adjustment: {} },
     [options?.pricing]
+  )
+  const catalogAudit = useMemo(
+    () => options?.catalog_audit || {
+      total_products: 0,
+      active_products: 0,
+      total_variants: 0,
+      total_suppliers: 0,
+      products_missing_supplier: 0,
+      variants_missing_supplier: 0,
+      products_with_purchase_history: 0,
+      products_with_cost_basis: 0,
+      products_ready_for_operations: 0,
+      products_needing_review: 0,
+    },
+    [options?.catalog_audit]
   )
   const effectiveCategoryId = form.category_id || String(categories[0]?.id || '')
   const effectiveBrandId = form.brand_id || String(brands[0]?.id || '')
@@ -206,6 +267,10 @@ export default function AdminProductsPage() {
     const stock = Number(product.total_stock ?? product.stock ?? 0)
     return stock > 0 && stock <= 10
   }).length
+  const currentOperationalStatus = useMemo(
+    () => getOperationalStatusMeta(selectedProduct?.operational_status || 'needs_supplier'),
+    [selectedProduct?.operational_status]
+  )
 
   useEffect(() => {
     if (!editingId) return
@@ -267,6 +332,11 @@ export default function AdminProductsPage() {
         stock,
         price: variant.price ?? '',
         sku: variant.sku || '',
+        primary_supplier_id: variant.primary_supplier_id || '',
+        weight_grams: variant.weight_grams ?? '',
+        length_cm: variant.length_cm ?? '',
+        width_cm: variant.width_cm ?? '',
+        height_cm: variant.height_cm ?? '',
         is_active: variant.is_active,
       }),
     onSuccess: () => {
@@ -324,9 +394,10 @@ export default function AdminProductsPage() {
       length_cm: product.length_cm ? String(product.length_cm) : '',
       width_cm: product.width_cm ? String(product.width_cm) : '',
       height_cm: product.height_cm ? String(product.height_cm) : '',
-      image: '',
+      image: product.image || product.image_url || '',
       category_id: String(product.category_id || ''),
       brand_id: String(product.brand_id || ''),
+      primary_supplier_id: String(product.primary_supplier_id || ''),
       is_active: Boolean(product.is_active),
     })
   }
@@ -350,7 +421,10 @@ export default function AdminProductsPage() {
   function resetVariantForm() {
     setVariantMode('create')
     setEditingVariantId(null)
-    setVariantForm(DEFAULT_VARIANT_FORM)
+    setVariantForm({
+      ...DEFAULT_VARIANT_FORM,
+      primary_supplier_id: String(selectedProduct?.primary_supplier_id || ''),
+    })
   }
 
   function startVariantEdit(variant) {
@@ -359,8 +433,11 @@ export default function AdminProductsPage() {
     setIsShadeSectionOpen(true)
     setVariantForm({
       shade_name: variant.shade_name || '',
+      shade_code: variant.shade_code || '',
+      sku: variant.sku || '',
       stock: String(variant.stock ?? 0),
       price: variant.price === null || variant.price === undefined ? '' : String(variant.price),
+      primary_supplier_id: String(variant.primary_supplier_id || selectedProduct?.primary_supplier_id || ''),
       weight_grams: variant.weight_grams ? String(variant.weight_grams) : '',
       length_cm: variant.length_cm ? String(variant.length_cm) : '',
       width_cm: variant.width_cm ? String(variant.width_cm) : '',
@@ -406,45 +483,48 @@ export default function AdminProductsPage() {
 
   return (
     <section className="admin-page">
-      <div className="admin-page-header">
-        <div>
-          <p className="admin-page-kicker">Kelola katalog</p>
-          <h2 className="admin-page-title">Produk</h2>
-          <p className="admin-page-note">Urutan produk mengikuti kategori, brand, lalu nama supaya admin lebih cepat scan data.</p>
-        </div>
-              <div className="flex items-center gap-2">
-                <span className="admin-page-meta">{total} produk</span>
+      <AdminPageHeader
+        kicker="Kelola katalog"
+        title="Produk"
+        note="Urutan produk mengikuti kategori, brand, lalu nama supaya admin lebih cepat scan data."
+        meta={`${total} produk`}
+        action={(
           <Button size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Plus size={15} />} onClick={() => resetForm()}>
             Tambah produk
           </Button>
-        </div>
+        )}
+      />
+
+      <div className="grid gap-3 sm:grid-cols-5">
+        <AdminStatCard label="Total produk" value={isLoading ? '...' : total} />
+        <AdminStatCard label="Produk aktif" value={isLoading ? '...' : activeCount} />
+        <AdminStatCard label="Perlu supplier" value={isOptionsLoading ? '...' : catalogAudit.products_missing_supplier} />
+        <AdminStatCard label="Sudah ada PO masuk" value={isOptionsLoading ? '...' : catalogAudit.products_with_purchase_history} />
+        <AdminStatCard label="Stok menipis" value={isLoading ? '...' : lowStockCount} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatBox label="Total produk" value={isLoading ? '...' : total} />
-        <StatBox label="Produk aktif" value={isLoading ? '...' : activeCount} />
-        <StatBox label="Stok menipis" value={isLoading ? '...' : lowStockCount} />
-      </div>
+      {catalogAudit.total_suppliers === 0 && (
+        <AdminPanel className="border-danger-100 bg-danger-50">
+          <div className="px-4 py-4 text-sm text-danger-700">
+            Belum ada supplier di database. Isi supplier dulu lalu kaitkan ke produk atau shade sebelum dipakai untuk purchase order, stok, dan profit yang akurat.
+          </div>
+        </AdminPanel>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_24rem]">
-        <div className="admin-panel-clean">
+        <AdminPanel>
           <div className="border-b border-surface-200 px-4 py-4">
             <div className="admin-toolbar-grid">
-              <div className="relative min-w-0 flex-1">
-                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
-                <input
-                  type="text"
-                  value={filters.search}
-                  onChange={(event) => setFilters((current) => ({ ...current, page: 1, search: event.target.value }))}
-                  placeholder="Cari produk / brand"
-                  className="w-full rounded-lg border border-surface-200 bg-white py-2.5 pl-9 pr-3 text-sm text-ink-900 outline-none transition placeholder:text-ink-400 focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
-                />
-              </div>
+              <AdminSearchField
+                value={filters.search}
+                onChange={(event) => setFilters((current) => ({ ...current, page: 1, search: event.target.value }))}
+                placeholder="Cari produk / brand"
+              />
 
               <select
                 value={filters.status}
                 onChange={(event) => setFilters((current) => ({ ...current, page: 1, status: event.target.value }))}
-                className={`${SELECT_CLASS} min-w-0 xl:w-[13rem]`}
+                className={`${ADMIN_SELECT_CLASS} min-w-0 xl:w-[13rem]`}
               >
                 <option value="all">Semua status</option>
                 <option value="active">Aktif</option>
@@ -475,31 +555,63 @@ export default function AdminProductsPage() {
             </div>
           )}
 
-          <div className="admin-table-body">
-            {(isLoading ? Array.from({ length: 5 }, (_, index) => ({ id: index, loading: true })) : sortedProducts).map((product, index) => (
-              <div
-                key={product.id ?? index}
-                ref={(node) => {
-                  if (!product.loading && product.id) {
-                    if (node) {
-                      rowRefs.current.set(product.id, node)
-                    } else {
-                      rowRefs.current.delete(product.id)
-                    }
-                  }
-                }}
-                className={cn(
-                  'px-5 py-4 transition hover:bg-surface-50/40',
-                  editingId === product.id && 'bg-brand-50/50 ring-1 ring-inset ring-brand-200'
-                )}
-              >
-                <div className="grid gap-3.5">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-base font-semibold leading-6 text-ink-900">
-                        {product.loading ? 'Memuat...' : product.name}
-                      </p>
-                      <p className="admin-row-subtitle mt-1 truncate">{product.loading ? '...' : product.slug || '-'}</p>
+          <div className="px-4 py-4">
+            <div className="admin-table-shell">
+              <div className="admin-table-head md:grid-cols-[0.95fr_1.15fr_1.2fr_0.95fr_0.95fr_1fr]">
+                <span className="admin-table-label">Aksi</span>
+                <span className="admin-table-label">Produk</span>
+                <span className="admin-table-label">Description</span>
+                <span className="admin-table-label">Dibuat</span>
+                <span className="admin-table-label">Diperbarui</span>
+                <span className="admin-table-label">Ringkasan</span>
+              </div>
+
+              <div className="admin-table-body">
+                {(isLoading ? Array.from({ length: 5 }, (_, index) => ({ id: index, loading: true })) : sortedProducts).map((product, index) => (
+                  <div
+                    key={product.id ?? index}
+                    ref={(node) => {
+                      if (!product.loading && product.id) {
+                        if (node) {
+                          rowRefs.current.set(product.id, node)
+                        } else {
+                          rowRefs.current.delete(product.id)
+                        }
+                      }
+                    }}
+                    className={cn(
+                      'admin-table-row md:grid-cols-[0.95fr_1.15fr_1.2fr_0.95fr_0.95fr_1fr] md:items-start',
+                      editingId === product.id && 'bg-brand-50/50 ring-1 ring-inset ring-brand-200'
+                    )}
+                  >
+                    <div className="admin-table-actions">
+                      <p className="admin-mobile-label">Aksi</p>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className={ADMIN_BUTTON_CLASS}
+                        iconLeft={<Pencil size={13} />}
+                        disabled={product.loading || saveMutation.isPending}
+                        onClick={() => startEdit(product)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        iconLeft={<Trash2 size={13} />}
+                        className={ADMIN_BUTTON_CLASS}
+                        disabled={product.loading || deleteMutation.isPending}
+                        onClick={() => handleDelete(product)}
+                      >
+                        Hapus
+                      </Button>
+                    </div>
+
+                    <div className="admin-table-cell">
+                      <p className="admin-mobile-label">Produk</p>
+                      <p className="admin-row-title">{product.loading ? 'Memuat...' : product.name}</p>
+                      <p className="admin-row-subtitle mt-1 break-all">{product.loading ? '...' : product.slug || '-'}</p>
                       {!product.loading && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           <span className={getProductStatusMeta(product.is_active).className}>
@@ -514,95 +626,105 @@ export default function AdminProductsPage() {
                       )}
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-lg border border-surface-200 bg-surface-50 px-2 py-2 md:justify-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className={`${ADMIN_BUTTON_CLASS} shrink-0`}
-                        iconLeft={<Pencil size={13} />}
-                        disabled={product.loading || saveMutation.isPending}
-                        onClick={() => startEdit(product)}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        iconLeft={<Trash2 size={13} />}
-                        className={`${ADMIN_BUTTON_CLASS} shrink-0 text-danger-600 hover:bg-danger-50 hover:text-danger-600`}
-                        disabled={product.loading || deleteMutation.isPending}
-                        onClick={() => handleDelete(product)}
-                      >
-                        Hapus
-                      </Button>
+                    <div className="admin-table-cell">
+                      <p className="admin-mobile-label">Description</p>
+                      <p className="admin-table-description">{product.loading ? '...' : product.description || '-'}</p>
+                    </div>
+
+                    <div className="admin-table-cell">
+                      <p className="admin-mobile-label">Dibuat</p>
+                      {product.loading ? (
+                        <p className="admin-table-meta">...</p>
+                      ) : (
+                        <AdminAuditMeta
+                          date={product.created_at}
+                          actorName={product.created_by_name}
+                          fallbackActor="Admin belum tercatat"
+                        />
+                      )}
+                    </div>
+
+                    <div className="admin-table-cell">
+                      <p className="admin-mobile-label">Diperbarui</p>
+                      {product.loading ? (
+                        <p className="admin-table-meta">...</p>
+                      ) : (
+                        <AdminAuditMeta
+                          date={product.updated_at}
+                          actorName={product.updated_by_name}
+                          fallbackActor="Belum ada update admin"
+                        />
+                      )}
+                    </div>
+
+                    <div className="admin-table-cell">
+                      <p className="admin-mobile-label">Ringkasan</p>
+                      {product.loading ? (
+                        <p className="admin-table-meta">...</p>
+                      ) : (
+                        <div className="admin-table-summary">
+                          <p><strong>Kategori:</strong> {product.category_name || '-'}</p>
+                          <p><strong>Brand:</strong> {product.brand_name || '-'}</p>
+                          <p><strong>Supplier:</strong> {product.supplier_name || '-'}</p>
+                          <p><strong>Link supplier:</strong> {resolveSupplierLinkLabel(product)}</p>
+                          <p><strong>Harga:</strong> {formatRp(product.price)}</p>
+                          <p><strong>Stok jual aktif:</strong> {Number(product.total_stock ?? product.stock ?? 0)}</p>
+                          <p><strong>Histori PO:</strong> {product.has_purchase_history ? 'Sudah ada' : 'Belum ada'}</p>
+                          <p><strong>Snapshot HPP:</strong> {product.has_cost_basis_history ? 'Sudah ada' : 'Belum ada'}</p>
+                          <p><strong>Metrik:</strong> {formatPackageMetrics(product)}</p>
+                          <div className="pt-1">
+                            <span className={getOperationalStatusMeta(product.operational_status).className}>
+                              {getOperationalStatusMeta(product.operational_status).label}
+                            </span>
+                          </div>
+                          {product.operational_warnings?.length > 0 && (
+                            <div className="pt-1 text-xs text-ink-500">
+                              {product.operational_warnings.slice(0, 2).map((warning) => (
+                                <p key={warning}>- {warning}</p>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
-
-                  <dl className="grid gap-3 rounded-xl border border-surface-200 bg-surface-50/80 px-4 py-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <CompactInfo label="Kategori" value={product.loading ? '...' : product.category_name || '-'} />
-                    <CompactInfo label="Brand" value={product.loading ? '...' : product.brand_name || '-'} />
-                    <CompactInfo label="Harga" value={product.loading ? '...' : formatRp(product.price)} />
-                    <CompactInfo label="Total stok" value={product.loading ? '...' : Number(product.total_stock ?? product.stock ?? 0)} />
-                  </dl>
-                  {!product.loading && (
-                    <div className="rounded-xl border border-surface-200 bg-white px-4 py-3 text-sm text-ink-600">
-                      <span className="font-semibold text-ink-900">Metrik paket:</span>{' '}
-                      {formatPackageMetrics(product)}
-                    </div>
-                  )}
-                </div>
+                ))}
               </div>
-            ))}
+            </div>
           </div>
 
           {!isLoading && products.length === 0 && (
-            <div className="px-4 py-10 text-center">
-              <p className="text-sm font-medium text-ink-900">Tidak ada produk yang cocok.</p>
-              <p className="mt-1 text-sm text-ink-500">Coba ubah filter atau tambah produk baru.</p>
-            </div>
+            <AdminEmptyState
+              title="Tidak ada produk yang cocok."
+              description="Coba ubah filter atau tambah produk baru."
+            />
           )}
 
-          <div className="flex flex-col gap-3 border-t border-surface-200 px-4 py-3 md:flex-row md:items-center md:justify-between">
+          <div className="border-t border-surface-200 px-4 py-3">
             <p className="text-sm text-ink-500">
               Menampilkan {products.length} dari {total} produk
             </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                className={ADMIN_BUTTON_CLASS}
-                disabled={currentPage <= 1 || isFetching}
-                onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
-              >
-                Sebelumnya
-              </Button>
-              <span className="text-sm text-ink-500">Hal. {currentPage} / {lastPage}</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                className={ADMIN_BUTTON_CLASS}
-                disabled={currentPage >= lastPage || isFetching}
-                onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
-              >
-                Berikutnya
-              </Button>
-            </div>
+            <AdminPagination
+              currentPage={currentPage}
+              lastPage={lastPage}
+              isBusy={isFetching}
+              onPrev={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
+              onNext={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
+            />
           </div>
-        </div>
+        </AdminPanel>
 
-        <div className="admin-panel-clean h-fit xl:sticky xl:top-24">
+        <AdminPanel className="admin-editor-panel">
           <div className="admin-panel-section">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-ink-900">{mode === 'edit' ? 'Edit produk' : 'Tambah produk'}</p>
-                <p className="mt-1 text-sm text-ink-500">Atur nama, kategori, brand, harga, stok cadangan, status katalog, dan shade tiap produk.</p>
-              </div>
-              {mode === 'edit' && (
+            <AdminSectionHeader
+              title={mode === 'edit' ? 'Edit produk' : 'Tambah produk'}
+              description="Atur nama, kategori, brand, harga, stok dasar, status katalog, dan shade tiap produk."
+              action={mode === 'edit' ? (
                 <Button variant="ghost" size="sm" className={ADMIN_BUTTON_CLASS} onClick={() => resetForm()}>
                   Batal
                 </Button>
-              )}
-            </div>
+              ) : null}
+            />
             {selectedProduct && (
               <div className="mt-3 space-y-1 text-xs text-ink-500">
                   <p>
@@ -626,22 +748,22 @@ export default function AdminProductsPage() {
           ) : (
             <form onSubmit={handleSubmit}>
               <div className="admin-form-grid">
-                <Field label="Nama produk">
+                <AdminFormField label="Nama produk">
                   <Input
                     value={form.name}
                     onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
                     placeholder="Contoh: Cushion Soft Matte"
                     required
                   />
-                </Field>
+                </AdminFormField>
 
-                <Field label="Slug otomatis">
+                <AdminFormField label="Slug otomatis">
                   <div className="rounded-lg border border-surface-200 bg-surface-50 px-3 py-2.5 text-sm text-ink-600">
                     {slugPreview || '-'}
                   </div>
-                </Field>
+                </AdminFormField>
 
-                <Field label="Deskripsi">
+                <AdminFormField label="Deskripsi">
                   <Input
                     as="textarea"
                     rows={4}
@@ -650,14 +772,25 @@ export default function AdminProductsPage() {
                     className="min-h-[110px] resize-y"
                     placeholder="Tulis deskripsi singkat produk..."
                   />
-                </Field>
+                </AdminFormField>
+
+                <AdminFormField
+                  label="Gambar produk"
+                  helper="Isi path atau URL gambar utama produk. Ini dipakai sebagai source gambar katalog."
+                >
+                  <Input
+                    value={form.image}
+                    onChange={(event) => setForm((current) => ({ ...current, image: event.target.value }))}
+                    placeholder="Contoh: products/wardah-colorfit-cushion.jpg"
+                  />
+                </AdminFormField>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Kategori">
+                  <AdminFormField label="Kategori">
                     <select
                       value={effectiveCategoryId}
                       onChange={handleCategoryChange}
-                      className={SELECT_CLASS}
+                      className={ADMIN_SELECT_CLASS}
                       disabled={isOptionsLoading}
                       required
                     >
@@ -668,13 +801,13 @@ export default function AdminProductsPage() {
                         </option>
                       ))}
                     </select>
-                  </Field>
+                  </AdminFormField>
 
-                  <Field label="Brand">
+                  <AdminFormField label="Brand">
                     <select
                       value={effectiveBrandId}
                       onChange={handleBrandChange}
-                      className={SELECT_CLASS}
+                      className={ADMIN_SELECT_CLASS}
                       disabled={isOptionsLoading}
                       required
                     >
@@ -685,27 +818,70 @@ export default function AdminProductsPage() {
                         </option>
                       ))}
                     </select>
-                  </Field>
+                  </AdminFormField>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Harga otomatis">
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={effectivePrice}
-                      readOnly
-                      className={AUTO_INPUT_CLASS}
-                    />
-                  </Field>
+                <AdminFormField label="Supplier utama">
+                  <select
+                    value={form.primary_supplier_id}
+                    onChange={(event) => setForm((current) => ({ ...current, primary_supplier_id: event.target.value }))}
+                    className={ADMIN_SELECT_CLASS}
+                    disabled={isOptionsLoading}
+                  >
+                    <option value="">Pilih supplier utama</option>
+                    {suppliers.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </AdminFormField>
 
-                  <Field
-                    label={editingUsesVariants ? 'Stok produk cadangan' : 'Stok produk'}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <AdminFormField
+                    label="Harga jual"
+                    helper={`Harga saran ${formatRp(suggestedPricing.total)} berdasarkan kategori dan brand. Anda tetap bisa ubah manual.`}
+                  >
+                    <div className="space-y-2">
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={effectivePrice}
+                        onChange={(event) => {
+                          setSyncSuggestedPrice(false)
+                          setForm((current) => ({ ...current, price: event.target.value }))
+                        }}
+                        className={syncSuggestedPrice ? AUTO_INPUT_CLASS : ''}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className={ADMIN_BUTTON_CLASS}
+                          onClick={() => {
+                            setSyncSuggestedPrice(true)
+                            setForm((current) => ({ ...current, price: '' }))
+                          }}
+                        >
+                          Pakai harga saran
+                        </Button>
+                        {!syncSuggestedPrice && (
+                          <p className="self-center text-xs text-ink-500">
+                            Harga sedang diubah manual oleh admin.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </AdminFormField>
+
+                  <AdminFormField
+                    label={editingUsesVariants ? 'Stok dasar produk' : 'Stok jual produk'}
                     helper={
                       editingUsesVariants
-                        ? 'Produk ini sudah punya shade. Stok jual mengikuti total shade aktif dan field ini tidak ikut disimpan saat edit.'
-                        : 'Dipakai sebagai stok utama kalau produk belum punya shade aktif.'
+                        ? 'Produk ini sudah punya shade. Stok jual pelanggan mengikuti total shade aktif. Field ini hanya sisa stok dasar lama dan tidak ikut disimpan saat edit.'
+                        : 'Dipakai sebagai stok jual utama kalau produk belum punya shade aktif.'
                     }
                   >
                     <Input
@@ -717,7 +893,7 @@ export default function AdminProductsPage() {
                       disabled={editingUsesVariants}
                       required
                     />
-                  </Field>
+                  </AdminFormField>
                 </div>
 
                 <div className="rounded-xl border border-surface-200 bg-surface-50/80 p-4">
@@ -726,7 +902,7 @@ export default function AdminProductsPage() {
                     Dipakai sebagai dasar hitung ongkir kalau shade belum punya bobot atau dimensi sendiri.
                   </p>
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                    <Field label="Berat (gram)">
+                    <AdminFormField label="Berat (gram)">
                       <Input
                         type="number"
                         min="1"
@@ -734,8 +910,8 @@ export default function AdminProductsPage() {
                         onChange={(event) => setForm((current) => ({ ...current, weight_grams: event.target.value }))}
                         placeholder="Contoh: 350"
                       />
-                    </Field>
-                    <Field label="Panjang (cm)">
+                    </AdminFormField>
+                    <AdminFormField label="Panjang (cm)">
                       <Input
                         type="number"
                         min="0.1"
@@ -744,8 +920,8 @@ export default function AdminProductsPage() {
                         onChange={(event) => setForm((current) => ({ ...current, length_cm: event.target.value }))}
                         placeholder="Contoh: 14"
                       />
-                    </Field>
-                    <Field label="Lebar (cm)">
+                    </AdminFormField>
+                    <AdminFormField label="Lebar (cm)">
                       <Input
                         type="number"
                         min="0.1"
@@ -754,8 +930,8 @@ export default function AdminProductsPage() {
                         onChange={(event) => setForm((current) => ({ ...current, width_cm: event.target.value }))}
                         placeholder="Contoh: 14"
                       />
-                    </Field>
-                    <Field label="Tinggi (cm)">
+                    </AdminFormField>
+                    <AdminFormField label="Tinggi (cm)">
                       <Input
                         type="number"
                         min="0.1"
@@ -764,11 +940,11 @@ export default function AdminProductsPage() {
                         onChange={(event) => setForm((current) => ({ ...current, height_cm: event.target.value }))}
                         placeholder="Contoh: 7"
                       />
-                    </Field>
+                    </AdminFormField>
                   </div>
                 </div>
 
-                <Field label="Status katalog">
+                <AdminFormField label="Status katalog">
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -795,41 +971,57 @@ export default function AdminProductsPage() {
                       Nonaktif
                     </button>
                   </div>
-                </Field>
+                </AdminFormField>
 
-                <div className="admin-summary-grid">
-                  <dl className="grid gap-2">
-                    <SummaryRow label="Dasar kategori" value={selectedCategory ? formatRp(suggestedPricing.base) : '-'} />
-                    <SummaryRow label="Penyesuaian brand" value={selectedBrand ? formatSignedRp(suggestedPricing.adjustment) : '-'} />
-                    <SummaryRow label="Harga final" value={effectivePrice ? formatRp(effectivePrice) : '-'} />
-                    <SummaryRow label="Total stok jual" value={totalSellableStock} />
-                    <SummaryRow label="Metrik paket" value={formatPackageMetrics(form)} />
-                    {editingUsesVariants && <SummaryRow label="Stok cadangan" value={form.stock || '0'} />}
+              <div className="admin-summary-grid">
+                <dl className="grid gap-2">
+                  <SummaryRow label="Dasar kategori" value={selectedCategory ? formatRp(suggestedPricing.base) : '-'} />
+                  <SummaryRow label="Penyesuaian brand" value={selectedBrand ? formatSignedRp(suggestedPricing.adjustment) : '-'} />
+                  <SummaryRow label="Harga saran" value={selectedCategory && selectedBrand ? formatRp(suggestedPricing.total) : '-'} />
+                  <SummaryRow label="Harga final" value={effectivePrice ? formatRp(effectivePrice) : '-'} />
+                  <SummaryRow label="Supplier" value={suppliers.find((item) => String(item.id) === String(form.primary_supplier_id))?.name || selectedProduct?.supplier_name || '-'} />
+                  <SummaryRow label="Gambar" value={form.image ? 'Sudah diisi' : 'Belum ada'} />
+                  <SummaryRow label="Sumber stok jual" value={editingUsesVariants ? 'Total shade aktif' : 'Stok produk utama'} />
+                  <SummaryRow label="Total stok jual" value={totalSellableStock} />
+                  <SummaryRow label="Metrik paket" value={formatPackageMetrics(form)} />
+                  {editingUsesVariants && <SummaryRow label="Stok dasar produk" value={form.stock || '0'} />}
+                  {selectedProduct && (
+                    <>
+                      <SummaryRow label="Histori PO" value={selectedProduct.has_purchase_history ? 'Sudah ada' : 'Belum ada'} />
+                      <SummaryRow label="Snapshot HPP" value={selectedProduct.has_cost_basis_history ? 'Sudah ada' : 'Belum ada'} />
+                    </>
+                  )}
+                  <SummaryRow
+                    label="Status"
+                    value={<span className={currentStatusMeta.className}>{currentStatusMeta.label}</span>}
+                  />
+                  {selectedProduct && (
                     <SummaryRow
-                      label="Status"
-                      value={<span className={currentStatusMeta.className}>{currentStatusMeta.label}</span>}
+                      label="Kesiapan operasional"
+                      value={<span className={currentOperationalStatus.className}>{currentOperationalStatus.label}</span>}
                     />
-                  </dl>
-                </div>
+                  )}
+                </dl>
               </div>
 
+              {selectedProduct?.operational_warnings?.length > 0 && (
+                <div className="rounded-xl border border-warning-100 bg-warning-50 px-4 py-3 text-sm text-warning-800">
+                  <p className="font-semibold">Perlu dirapikan dulu</p>
+                  <div className="mt-2 space-y-1">
+                    {selectedProduct.operational_warnings.map((warning) => (
+                      <p key={warning}>- {warning}</p>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
               <div className="border-t border-surface-200 px-4 py-4">
-                <div className="mb-4 text-sm">
-                  <p className="font-semibold text-ink-900">Ringkasan</p>
-                  <dl className="mt-2 grid gap-2 text-sm text-ink-600">
-                    <SummaryRow label="Nama" value={form.name || '-'} />
-                    <SummaryRow label="Slug" value={slugPreview || '-'} />
-                    <SummaryRow label="Kategori" value={selectedCategory?.name || '-'} />
-                    <SummaryRow label="Brand" value={selectedBrand?.name || '-'} />
-                    <SummaryRow label="Harga" value={effectivePrice ? formatRp(effectivePrice) : '-'} />
-                    <SummaryRow label="Metrik paket" value={formatPackageMetrics(form)} />
-                    <SummaryRow label="Total stok jual" value={totalSellableStock} />
-                    {editingUsesVariants && <SummaryRow label="Stok cadangan" value={form.stock || '0'} />}
-                    <SummaryRow
-                      label="Status"
-                      value={<span className={currentStatusMeta.className}>{currentStatusMeta.label}</span>}
-                    />
-                  </dl>
+                <div className="mb-4 rounded-xl border border-surface-200 bg-surface-50/70 px-4 py-3 text-sm text-ink-600">
+                  <p className="font-semibold text-ink-900">Siap disimpan</p>
+                  <p className="mt-1">
+                    Pastikan nama, harga jual, supplier, dan status katalog sudah sesuai. Detail penting sudah diringkas di panel atas.
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -847,29 +1039,27 @@ export default function AdminProductsPage() {
           {editingId && (
             <>
               <div className="admin-panel-section">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-ink-900">Shade produk</p>
-                    <p className="mt-1 text-sm text-ink-500">
-                      Tambah shade baru tanpa bikin produk lain. Total stoknya ikut terhitung otomatis.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className={ADMIN_BUTTON_CLASS}
-                      iconLeft={isShadeSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                      onClick={() => setIsShadeSectionOpen((current) => !current)}
-                    >
-                      {isShadeSectionOpen ? 'Ringkas' : 'Lihat shade'}
-                    </Button>
-                    <Button variant="outline" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetVariantForm}>
-                      Tambah shade
-                    </Button>
-                  </div>
-                </div>
+                <AdminSectionHeader
+                  title="Shade produk"
+                  description="Tambah shade baru tanpa bikin produk lain. Total stoknya ikut terhitung otomatis."
+                  action={(
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className={ADMIN_BUTTON_CLASS}
+                        iconLeft={isShadeSectionOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        onClick={() => setIsShadeSectionOpen((current) => !current)}
+                      >
+                        {isShadeSectionOpen ? 'Ringkas' : 'Lihat shade'}
+                      </Button>
+                      <Button variant="outline" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetVariantForm}>
+                        Tambah shade
+                      </Button>
+                    </div>
+                  )}
+                />
               </div>
 
               {isShadeSectionOpen && (
@@ -902,6 +1092,9 @@ export default function AdminProductsPage() {
                               <td className="px-4 py-3">
                                 <p className="admin-row-title">{variant.shade_name}</p>
                                 <p className="admin-row-subtitle">{variant.sku || 'SKU otomatis'}</p>
+                                <p className="mt-1 text-xs text-ink-500">
+                                  Supplier: {variant.supplier_name || selectedProduct?.supplier_name || 'Ikuti supplier produk'}
+                                </p>
                                 <p className="mt-1 text-xs text-ink-500">{formatPackageMetrics(variant)}</p>
                               </td>
                               <td className="px-4 py-3">
@@ -931,6 +1124,9 @@ export default function AdminProductsPage() {
                               </td>
                               <td className="px-4 py-3 text-sm font-medium text-ink-900">
                                 {variant.price !== null ? formatRp(variant.price) : 'Ikut harga produk'}
+                                <p className="mt-1 text-xs font-normal text-ink-500">
+                                  {variant.price !== null ? 'Override shade' : 'Warisi harga produk'}
+                                </p>
                               </td>
                               <td className="px-4 py-3">
                                 <span className={getProductStatusMeta(variant.is_active).className}>
@@ -972,33 +1168,45 @@ export default function AdminProductsPage() {
 
                   <form onSubmit={handleVariantSubmit}>
                     <div className="admin-form-grid">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-ink-900">
-                            {variantMode === 'edit' ? 'Edit shade' : 'Tambah shade'}
-                          </p>
-                          <p className="mt-1 text-sm text-ink-500">
-                            Cukup isi nama shade, stok, dan harga override kalau memang perlu.
-                          </p>
-                        </div>
-                        {variantMode === 'edit' && (
+                      <AdminSectionHeader
+                        title={variantMode === 'edit' ? 'Edit shade' : 'Tambah shade'}
+                        description="Isi nama shade, SKU, supplier, dan harga override hanya jika memang perlu beda dari produk utama."
+                        action={variantMode === 'edit' ? (
                           <Button type="button" variant="ghost" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetVariantForm}>
                             Batal
                           </Button>
-                        )}
-                      </div>
+                        ) : null}
+                      />
 
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Nama shade">
+                        <AdminFormField label="Nama shade">
                           <Input
                             value={variantForm.shade_name}
                             onChange={(event) => setVariantForm((current) => ({ ...current, shade_name: event.target.value }))}
                             placeholder="Contoh: Natural Beige"
                             required
                           />
-                        </Field>
+                        </AdminFormField>
 
-                        <Field label="Stok">
+                        <AdminFormField label="SKU shade" helper="Kosongkan kalau mau dibuat otomatis.">
+                          <Input
+                            value={variantForm.sku}
+                            onChange={(event) => setVariantForm((current) => ({ ...current, sku: event.target.value }))}
+                            placeholder="Contoh: WCC-WI-001"
+                          />
+                        </AdminFormField>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <AdminFormField label="Kode warna" helper="Opsional. Pakai format hex, misalnya #F5D7C4.">
+                          <Input
+                            value={variantForm.shade_code}
+                            onChange={(event) => setVariantForm((current) => ({ ...current, shade_code: event.target.value }))}
+                            placeholder="Contoh: #F5D7C4"
+                          />
+                        </AdminFormField>
+
+                        <AdminFormField label="Stok">
                           <Input
                             type="number"
                             min="0"
@@ -1007,11 +1215,26 @@ export default function AdminProductsPage() {
                             placeholder="0"
                             required
                           />
-                        </Field>
+                        </AdminFormField>
                       </div>
 
+                      <AdminFormField label="Supplier shade">
+                        <select
+                          value={variantForm.primary_supplier_id}
+                          onChange={(event) => setVariantForm((current) => ({ ...current, primary_supplier_id: event.target.value }))}
+                          className={ADMIN_SELECT_CLASS}
+                        >
+                          <option value="">Ikuti supplier produk</option>
+                          {suppliers.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                        </select>
+                      </AdminFormField>
+
                       <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Harga override" helper="Kosongkan kalau mau ikut harga produk utama.">
+                        <AdminFormField label="Harga override" helper="Kosongkan kalau mau ikut harga produk utama.">
                           <Input
                             type="number"
                             min="0"
@@ -1020,9 +1243,9 @@ export default function AdminProductsPage() {
                             onChange={(event) => setVariantForm((current) => ({ ...current, price: event.target.value }))}
                             placeholder="Opsional"
                           />
-                        </Field>
+                        </AdminFormField>
 
-                        <Field label="Status shade">
+                        <AdminFormField label="Status shade">
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
@@ -1049,7 +1272,7 @@ export default function AdminProductsPage() {
                               Nonaktif
                             </button>
                           </div>
-                        </Field>
+                        </AdminFormField>
                       </div>
 
                       <div className="rounded-xl border border-surface-200 bg-surface-50/80 p-4">
@@ -1058,7 +1281,7 @@ export default function AdminProductsPage() {
                           Kosongkan kalau shade ini mau ikut bobot dan dimensi dari produk utama.
                         </p>
                         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                          <Field label="Berat (gram)">
+                          <AdminFormField label="Berat (gram)">
                             <Input
                               type="number"
                               min="1"
@@ -1066,8 +1289,8 @@ export default function AdminProductsPage() {
                               onChange={(event) => setVariantForm((current) => ({ ...current, weight_grams: event.target.value }))}
                               placeholder="Opsional"
                             />
-                          </Field>
-                          <Field label="Panjang (cm)">
+                          </AdminFormField>
+                          <AdminFormField label="Panjang (cm)">
                             <Input
                               type="number"
                               min="0.1"
@@ -1076,8 +1299,8 @@ export default function AdminProductsPage() {
                               onChange={(event) => setVariantForm((current) => ({ ...current, length_cm: event.target.value }))}
                               placeholder="Opsional"
                             />
-                          </Field>
-                          <Field label="Lebar (cm)">
+                          </AdminFormField>
+                          <AdminFormField label="Lebar (cm)">
                             <Input
                               type="number"
                               min="0.1"
@@ -1086,8 +1309,8 @@ export default function AdminProductsPage() {
                               onChange={(event) => setVariantForm((current) => ({ ...current, width_cm: event.target.value }))}
                               placeholder="Opsional"
                             />
-                          </Field>
-                          <Field label="Tinggi (cm)">
+                          </AdminFormField>
+                          <AdminFormField label="Tinggi (cm)">
                             <Input
                               type="number"
                               min="0.1"
@@ -1096,7 +1319,7 @@ export default function AdminProductsPage() {
                               onChange={(event) => setVariantForm((current) => ({ ...current, height_cm: event.target.value }))}
                               placeholder="Opsional"
                             />
-                          </Field>
+                          </AdminFormField>
                         </div>
                       </div>
                     </div>
@@ -1116,27 +1339,9 @@ export default function AdminProductsPage() {
               )}
             </>
           )}
-        </div>
+        </AdminPanel>
       </div>
     </section>
-  )
-}
-
-function StatBox({ label, value }) {
-  return (
-    <div className="rounded-lg border border-surface-200 bg-white px-4 py-3">
-      <p className="text-xs font-medium uppercase tracking-[0.12em] text-ink-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold text-ink-900">{value}</p>
-    </div>
-  )
-}
-
-function CompactInfo({ label, value }) {
-  return (
-    <div className="space-y-1">
-      <dt className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-500">{label}</dt>
-      <dd className="text-[15px] font-semibold text-ink-900">{value}</dd>
-    </div>
   )
 }
 
@@ -1146,16 +1351,6 @@ function SummaryRow({ label, value }) {
       <dt className="text-ink-500">{label}</dt>
       <dd className="text-right font-medium text-ink-900">{value}</dd>
     </div>
-  )
-}
-
-function Field({ label, helper = '', children }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-ink-900">{label}</span>
-      {children}
-      {helper && <span className="mt-1.5 block text-xs text-ink-500">{helper}</span>}
-    </label>
   )
 }
 
@@ -1170,3 +1365,4 @@ function resolveErrorMessage(error, fallback) {
 
   return fallback
 }
+

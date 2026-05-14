@@ -10,12 +10,24 @@ return new class extends Migration
         $categorySlugs = DB::table('categories')->pluck('slug', 'id');
 
         DB::table('products')
-            ->select('id', 'name', 'category_id')
+            ->select('id', 'name', 'category_id', 'weight_grams', 'length_cm', 'width_cm', 'height_cm')
             ->orderBy('id')
             ->get()
             ->each(function (object $product) use ($categorySlugs) {
                 $categorySlug = (string) ($categorySlugs[$product->category_id] ?? '');
-                $metrics = $this->productMetricsFor($categorySlug, (string) $product->name);
+                $metrics = $this->fillMissingMetrics(
+                    [
+                        'weight_grams' => $product->weight_grams,
+                        'length_cm' => $product->length_cm,
+                        'width_cm' => $product->width_cm,
+                        'height_cm' => $product->height_cm,
+                    ],
+                    $this->productMetricsFor($categorySlug, (string) $product->name)
+                );
+
+                if ($metrics === []) {
+                    return;
+                }
 
                 DB::table('products')
                     ->where('id', $product->id)
@@ -40,12 +52,24 @@ return new class extends Migration
 
                 $categorySlug = (string) ($categorySlugs[$product->category_id] ?? '');
                 $variantName = (string) ($variant->shade_name ?: $variant->name ?: $product->name);
-                $metrics = $this->variantMetricsFor($categorySlug, $variantName, [
-                    'weight_grams' => (int) ($product->weight_grams ?? 0),
-                    'length_cm' => (float) ($product->length_cm ?? 0),
-                    'width_cm' => (float) ($product->width_cm ?? 0),
-                    'height_cm' => (float) ($product->height_cm ?? 0),
-                ]);
+                $metrics = $this->fillMissingMetrics(
+                    [
+                        'weight_grams' => $variant->weight_grams ?? null,
+                        'length_cm' => $variant->length_cm ?? null,
+                        'width_cm' => $variant->width_cm ?? null,
+                        'height_cm' => $variant->height_cm ?? null,
+                    ],
+                    $this->variantMetricsFor($categorySlug, $variantName, [
+                        'weight_grams' => (int) ($product->weight_grams ?? 0),
+                        'length_cm' => (float) ($product->length_cm ?? 0),
+                        'width_cm' => (float) ($product->width_cm ?? 0),
+                        'height_cm' => (float) ($product->height_cm ?? 0),
+                    ])
+                );
+
+                if ($metrics === []) {
+                    return;
+                }
 
                 DB::table('product_variants')
                     ->where('id', $variant->id)
@@ -160,6 +184,34 @@ return new class extends Migration
     private function clampDecimal(float $value, float $minimum): float
     {
         return round(max($minimum, $value), 2);
+    }
+
+    private function fillMissingMetrics(array $currentMetrics, array $suggestedMetrics): array
+    {
+        $updates = [];
+
+        foreach ($suggestedMetrics as $field => $suggestedValue) {
+            $currentValue = $currentMetrics[$field] ?? null;
+
+            if ($this->isMissingMetric($currentValue)) {
+                $updates[$field] = $suggestedValue;
+            }
+        }
+
+        return $updates;
+    }
+
+    private function isMissingMetric(mixed $value): bool
+    {
+        if ($value === null) {
+            return true;
+        }
+
+        if (is_numeric($value)) {
+            return (float) $value <= 0;
+        }
+
+        return false;
     }
 
     private function hashValue(string $seed, int $salt): int

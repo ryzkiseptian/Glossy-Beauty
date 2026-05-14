@@ -56,7 +56,7 @@ class OrderMailService
         }
 
         try {
-            Mail::to($order->customer_email)->send($mailable);
+            Mail::to($order->customer_email)->queue($mailable);
         } catch (\Throwable $exception) {
             Log::warning($logMessage, [
                 'order_id' => $order->id,

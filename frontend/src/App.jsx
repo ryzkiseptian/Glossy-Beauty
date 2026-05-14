@@ -17,6 +17,12 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const OrdersPage = lazy(() => import('./pages/OrdersPage'))
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'))
 const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'))
+const AdminInventoryPage = lazy(() => import('./pages/admin/AdminInventoryPage'))
+const AdminProfitReportPage = lazy(() => import('./pages/admin/AdminProfitReportPage'))
+const AdminStockOpnamesPage = lazy(() => import('./pages/admin/AdminStockOpnamesPage'))
+const AdminSuppliersPage = lazy(() => import('./pages/admin/AdminSuppliersPage'))
+const AdminPurchaseOrdersPage = lazy(() => import('./pages/admin/AdminPurchaseOrdersPage'))
+const AdminCatalogMetaPage = lazy(() => import('./pages/admin/AdminCatalogMetaPage'))
 const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage'))
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage'))
 
@@ -46,6 +52,12 @@ export default function App() {
           <Route element={<AdminLayout />}>
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
             <Route path="/admin/products" element={<AdminProductsPage />} />
+            <Route path="/admin/inventory" element={<AdminInventoryPage />} />
+            <Route path="/admin/profit-report" element={<AdminProfitReportPage />} />
+            <Route path="/admin/stock-opnames" element={<AdminStockOpnamesPage />} />
+            <Route path="/admin/suppliers" element={<AdminSuppliersPage />} />
+            <Route path="/admin/purchase-orders" element={<AdminPurchaseOrdersPage />} />
+            <Route path="/admin/catalog" element={<AdminCatalogMetaPage />} />
             <Route path="/admin/orders" element={<AdminOrdersPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
           </Route>

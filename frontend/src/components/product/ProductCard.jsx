@@ -27,13 +27,18 @@ export default function ProductCard({ produk }) {
     : []
   const hasAnyShade = shades.length > 0
   const hasShadeOptions = shades.length > 1
-  const selectedShade = shades.find((shade) => shade.id_shade === selectedShadeId) || shades[0] || null
-  const displayPrice = selectedShade?.harga ?? produk?.harga ?? 0
+  const selectedShade = hasShadeOptions
+    ? shades.find((shade) => shade.id_shade === selectedShadeId) || null
+    : shades[0] || null
+  const displayPrice = selectedShade?.harga ?? produk?.harga_mulai ?? produk?.harga ?? 0
   const displayStock = selectedShade?.stok ?? produk?.stok ?? 0
+  const showPriceFrom = !selectedShadeId && Boolean(produk?.punya_variasi_harga)
   const imageCandidates = resolveProductImageCandidates(produk, selectedShade)
+  const displayImages = imageCandidates.filter((image) => image !== FALLBACK_PRODUCT_IMAGE)
   const imageContextKey = `${produk?.id_produk || 'product'}:${selectedShade?.id_shade || 'default'}`
   const imageIndex = imageState.key === imageContextKey ? imageState.index : 0
-  const imageSrc = imageCandidates[imageIndex] || FALLBACK_PRODUCT_IMAGE
+  const safeImageIndex = Math.min(imageIndex, Math.max(displayImages.length - 1, 0))
+  const imageSrc = displayImages[safeImageIndex] || FALLBACK_PRODUCT_IMAGE
 
   if (!produk) return null
 
@@ -41,10 +46,15 @@ export default function ProductCard({ produk }) {
     event.preventDefault()
     event.stopPropagation()
 
-      if (!isLogin) {
-        toast.error('Login terlebih dahulu untuk menambahkan produk ke keranjang.')
-        return
-      }
+    if (!isLogin) {
+      toast.error('Login terlebih dahulu untuk menambahkan produk ke keranjang.')
+      return
+    }
+
+    if (hasShadeOptions && !selectedShade) {
+      toast('Pilih shade dulu dari halaman detail produk.')
+      return
+    }
 
     setAdding(true)
     addItem(
@@ -69,7 +79,7 @@ export default function ProductCard({ produk }) {
   const handleImageError = () => {
     setImageState((current) => {
       const currentIndex = current.key === imageContextKey ? current.index : 0
-      const nextIndex = currentIndex < imageCandidates.length - 1 ? currentIndex + 1 : currentIndex
+      const nextIndex = currentIndex < displayImages.length - 1 ? currentIndex + 1 : currentIndex
 
       return {
         key: imageContextKey,
@@ -112,7 +122,7 @@ export default function ProductCard({ produk }) {
             />
           </div>
 
-          <div className="absolute bottom-4 left-4 flex gap-2">
+          <div className="absolute bottom-4 left-4 flex max-w-[calc(100%-2rem)] flex-wrap gap-2 pr-2">
             <Badge variant="neutral">{produk.kategori?.nama_kategori || 'Kosmetik'}</Badge>
             <Badge variant={displayStock > 0 ? 'success' : 'danger'}>
               {displayStock > 0 ? `Stok ${displayStock}` : 'Habis'}
@@ -165,17 +175,17 @@ export default function ProductCard({ produk }) {
                 })}
               </div>
             ) : (
-                <p className="text-sm text-ink-500">
-                  {hasAnyShade
-                    ? `Shade ${selectedShade?.nama_shade || 'default'} terpilih.`
-                    : 'Produk ini dapat dipilih tanpa shade.'}
-                </p>
+              <p className="text-sm text-ink-500">
+                {hasAnyShade
+                  ? `Shade ${selectedShade?.nama_shade || 'default'} terpilih.`
+                  : 'Produk ini dapat dipilih tanpa shade.'}
+              </p>
             )}
           </div>
 
           <div className="mt-auto">
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-ink-500">
-              Harga
+              {showPriceFrom ? 'Harga mulai' : 'Harga'}
             </p>
             <p className="font-['Playfair_Display'] text-2xl font-bold leading-none text-brand-600">
               {formatRp(displayPrice)}
@@ -188,7 +198,7 @@ export default function ProductCard({ produk }) {
             className={`w-full ${displayStock === 0 ? 'pointer-events-none border-0 bg-surface-100 text-ink-500 shadow-none hover:translate-y-0 hover:shadow-none' : ''}`}
             iconLeft={<ShoppingCart size={15} />}
           >
-            {displayStock === 0 ? 'Stok habis' : adding ? 'Sudah masuk' : 'Masuk ke keranjang'}
+            {displayStock === 0 ? 'Stok habis' : hasShadeOptions && !selectedShade ? 'Pilih shade dulu' : adding ? 'Sudah masuk' : 'Masuk ke keranjang'}
           </Button>
         </div>
       </article>

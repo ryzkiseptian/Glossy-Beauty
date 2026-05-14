@@ -2,306 +2,311 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Mail\AuthOtpMail;
 use App\Models\User;
 use GuzzleHttp\Exception\RequestException;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Hash;
-use Laravel\Socialite\Facades\Socialite;
-use Illuminate\Support\Str;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Throwable;
-use Symfony\Component\HttpFoundation\Cookie;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Socialite\Facades\Socialite;
+use Symfony\Component\HttpFoundation\Cookie;
+use Throwable;
 
 class AuthController extends Controller
 {
+    private const OTP_VERIFY_LOCK_SECONDS = 10;
     private const OTP_TTL_MINUTES = 5;
     private const OTP_SESSION_TTL_MINUTES = 15;
     private const OTP_COOLDOWN_SECONDS = 60;
     private const OTP_MAX_ATTEMPTS = 5;
     private const OTP_LOCKOUT_SECONDS = 300;
 
-    // =========================
-    // REGISTER
-    // =========================
-public function register(Request $request)
-{
-    $request->validate([
-        'name'     => 'required|string|max:255',
-        'email'    => 'required|email',
-        'password' => 'required|string|min:8|confirmed',
-    ]);
-
-    $normalizedEmail = $this->normalizeEmail($request->email);
-
-    // cek email duplicate
-    $existingUser = $this->findUserByEmail($normalizedEmail);
-
-    if ($existingUser) {
-        return response()->json([
-            'message' => $this->shouldTreatAsPendingRegistration($existingUser)
-                ? 'Email ini sudah terdaftar tetapi belum aktif. Silakan login untuk lanjutkan verifikasi OTP.'
-                : 'Email sudah terdaftar, silakan login'
-        ], 409);
-    }
-
-    $user = User::create([
-        'name'     => $request->name,
-        'email'    => $normalizedEmail,
-        'password' => Hash::make($request->password),
-    ]);
-
-    return $this->sendOtpResponse(
-        $user,
-        'register',
-        'Akun berhasil dibuat. Kode OTP sudah dikirim ke email Anda.',
-        201
-    );
-}
-
-    // =========================
-    // LOGIN MANUAL
-    // =========================
-public function login(Request $request)
-{
-    $request->validate([
-        'email'    => 'required|email',
-        'password' => 'required',
-    ]);
-
-    $normalizedEmail = $this->normalizeEmail($request->email);
-    $user = $this->findUserByEmail($normalizedEmail);
-
-    if (!$user) {
-        return response()->json([
-            'message' => 'User tidak ditemukan'
-        ], 404);
-    }
-
-    // ❗ akun Google tidak punya password
-    if (!$user->password) {
-        return response()->json([
-            'message' => 'Akun ini terdaftar dengan Google. Gunakan login Google.'
-        ], 400);
-    }
-
-    if (!Hash::check($request->password, $user->password)) {
-        return response()->json([
-            'message' => 'Email atau password salah'
-        ], 401);
-    }
-
-    $intent = $this->shouldTreatAsPendingRegistration($user) ? 'register' : 'login';
-
-    return $this->sendOtpResponse(
-        $user,
-        $intent,
-        $intent === 'register'
-            ? 'Akun belum selesai diverifikasi. Kode OTP aktivasi sudah dikirim ulang.'
-            : null
-    );
-}
-
-
-public function verifyOtp(Request $request)
-{
-    $request->validate([
-        'email' => 'required|email',
-        'code'  => 'required|digits:6',
-        'request_token' => 'required|string|min:20',
-    ]);
-
-    $normalizedEmail = $this->normalizeEmail($request->email);
-    $this->logAuthDebug('OTP verification requested.', [
-        'email' => $normalizedEmail,
-        'request_token_prefix' => substr((string) $request->request_token, 0, 12),
-    ]);
-
-    $lockoutUntil = Cache::get($this->otpLockoutKey($normalizedEmail));
-    $otpSession = Cache::get($this->otpSessionKey($normalizedEmail));
-
-    if ($lockoutUntil && $lockoutUntil > now()->timestamp) {
-        $retryAfter = $lockoutUntil - now()->timestamp;
-
-        $this->logAuthDebug('OTP blocked by lockout.', [
-            'email' => $normalizedEmail,
-            'retry_after' => $retryAfter,
+    public function register(Request $request)
+    {
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email',
+            'password' => 'required|string|min:8|confirmed',
         ]);
 
-        return response()->json([
-            'message' => "Terlalu banyak percobaan OTP. Coba lagi dalam {$retryAfter} detik.",
-            'retry_after' => $retryAfter,
-        ], 429);
-    }
+        $normalizedEmail = $this->normalizeEmail($request->email);
+        $existingUser = $this->findUserByEmail($normalizedEmail);
 
-    if (!is_array($otpSession) || !isset($otpSession['request_token']) || !hash_equals((string) $otpSession['request_token'], (string) $request->request_token)) {
-        $this->logAuthDebug('OTP request token mismatch.', [
-            'email' => $normalizedEmail,
-            'has_session' => is_array($otpSession),
-        ]);
-
-        return response()->json([
-            'message' => 'Sesi verifikasi tidak valid. Silakan mulai login lagi.',
-        ], 419);
-    }
-
-    $cachedOtp = Cache::get($this->otpPayloadKey($normalizedEmail));
-
-    if (!$cachedOtp || !isset($cachedOtp['hash'], $cachedOtp['expires_at'])) {
-        $this->logAuthDebug('OTP payload missing.', [
-            'email' => $normalizedEmail,
-        ]);
-
-        return response()->json([
-            'message' => 'Kode OTP sudah kedaluwarsa. Silakan kirim ulang OTP.',
-        ], 410);
-    }
-
-    if ($cachedOtp['expires_at'] < now()->timestamp) {
-        Cache::forget($this->otpPayloadKey($normalizedEmail));
-        Cache::forget($this->otpAttemptsKey($normalizedEmail));
-        Cache::forget($this->otpLockoutKey($normalizedEmail));
-
-        $this->logAuthDebug('OTP expired before verification.', [
-            'email' => $normalizedEmail,
-            'expired_at' => $cachedOtp['expires_at'],
-        ]);
-
-        return response()->json([
-            'message' => 'Kode OTP sudah kedaluwarsa. Silakan kirim ulang OTP.',
-        ], 410);
-    }
-
-    if (!Hash::check((string) $request->code, $cachedOtp['hash'])) {
-        $attempts = (int) Cache::get($this->otpAttemptsKey($normalizedEmail), 0) + 1;
-        Cache::put(
-            $this->otpAttemptsKey($normalizedEmail),
-            $attempts,
-            now()->addMinutes(self::OTP_TTL_MINUTES)
-        );
-
-        $this->logAuthDebug('OTP code mismatch.', [
-            'email' => $normalizedEmail,
-            'attempts' => $attempts,
-        ]);
-
-        if ($attempts >= self::OTP_MAX_ATTEMPTS) {
-            $lockoutUntil = now()->addSeconds(self::OTP_LOCKOUT_SECONDS)->timestamp;
-            Cache::put(
-                $this->otpLockoutKey($normalizedEmail),
-                $lockoutUntil,
-                now()->addSeconds(self::OTP_LOCKOUT_SECONDS)
-            );
-
+        if ($existingUser) {
             return response()->json([
-                'message' => "Terlalu banyak percobaan OTP. Coba lagi dalam " . self::OTP_LOCKOUT_SECONDS . " detik.",
-                'retry_after' => self::OTP_LOCKOUT_SECONDS,
-            ], 429);
+                'message' => 'Email tidak bisa digunakan. Silakan login atau gunakan email lain.',
+            ], 409);
+        }
+
+        $user = User::create([
+            'name' => $request->name,
+            'email' => $normalizedEmail,
+            'password' => Hash::make($request->password),
+        ]);
+
+        try {
+            return $this->sendOtpResponse(
+                $user,
+                'register',
+                'Akun berhasil dibuat. Kode OTP sudah dikirim ke email Anda.',
+                201
+            );
+        } catch (Throwable $exception) {
+            try {
+                if ($user->exists && is_null($user->email_verified_at)) {
+                    $user->delete();
+                }
+            } catch (Throwable $cleanupException) {
+                Log::warning('Failed to cleanup pending user after OTP delivery failure.', [
+                    'event' => 'auth_register_cleanup_failed',
+                    'email' => $normalizedEmail,
+                    'error' => $cleanupException->getMessage(),
+                ]);
+            }
+
+            throw $exception;
+        }
+    }
+
+    public function login(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'password' => 'required',
+        ]);
+
+        $normalizedEmail = $this->normalizeEmail($request->email);
+        $user = $this->findUserByEmail($normalizedEmail);
+        $invalidLoginMessage = 'Email, password, atau metode login tidak valid.';
+
+        if (!$user || !$user->password || !Hash::check($request->password, $user->password)) {
+            return response()->json([
+                'message' => $invalidLoginMessage,
+            ], 401);
+        }
+
+        $intent = $this->shouldTreatAsPendingRegistration($user) ? 'register' : 'login';
+
+        return $this->sendOtpResponse(
+            $user,
+            $intent,
+            $intent === 'register'
+                ? 'Akun belum selesai diverifikasi. Kode OTP aktivasi sudah dikirim ulang.'
+                : null
+        );
+    }
+
+    public function verifyOtp(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'code' => 'required|digits:6',
+            'request_token' => 'required|string|min:20',
+        ]);
+
+        $normalizedEmail = $this->normalizeEmail($request->email);
+        $lock = Cache::lock($this->otpVerifyLockKey($normalizedEmail), self::OTP_VERIFY_LOCK_SECONDS);
+
+        $response = $lock->get(function () use ($normalizedEmail, $request) {
+            $this->logAuthDebug('OTP verification requested.', [
+                'email' => $normalizedEmail,
+                'request_token_prefix' => substr((string) $request->request_token, 0, 12),
+            ]);
+
+            $lockoutUntil = Cache::get($this->otpLockoutKey($normalizedEmail));
+            $otpSession = Cache::get($this->otpSessionKey($normalizedEmail));
+
+            if ($lockoutUntil && $lockoutUntil > now()->timestamp) {
+                $retryAfter = $lockoutUntil - now()->timestamp;
+
+                $this->logAuthDebug('OTP blocked by lockout.', [
+                    'email' => $normalizedEmail,
+                    'retry_after' => $retryAfter,
+                ]);
+
+                return response()->json([
+                    'message' => "Terlalu banyak percobaan OTP. Coba lagi dalam {$retryAfter} detik.",
+                    'retry_after' => $retryAfter,
+                ], 429);
+            }
+
+            if (
+                !is_array($otpSession)
+                || !isset($otpSession['request_token'])
+                || !hash_equals((string) $otpSession['request_token'], (string) $request->request_token)
+            ) {
+                $this->logAuthDebug('OTP request token mismatch.', [
+                    'email' => $normalizedEmail,
+                    'has_session' => is_array($otpSession),
+                ]);
+
+                return response()->json([
+                    'message' => 'Sesi verifikasi tidak valid. Silakan mulai login lagi.',
+                ], 419);
+            }
+
+            $cachedOtp = Cache::get($this->otpPayloadKey($normalizedEmail));
+
+            if (!$cachedOtp || !isset($cachedOtp['hash'], $cachedOtp['expires_at'])) {
+                $this->logAuthDebug('OTP payload missing.', [
+                    'email' => $normalizedEmail,
+                ]);
+
+                return response()->json([
+                    'message' => 'Kode OTP sudah kedaluwarsa. Silakan kirim ulang OTP.',
+                ], 410);
+            }
+
+            if ($cachedOtp['expires_at'] < now()->timestamp) {
+                Cache::forget($this->otpPayloadKey($normalizedEmail));
+                Cache::forget($this->otpAttemptsKey($normalizedEmail));
+                Cache::forget($this->otpLockoutKey($normalizedEmail));
+
+                $this->logAuthDebug('OTP expired before verification.', [
+                    'email' => $normalizedEmail,
+                    'expired_at' => $cachedOtp['expires_at'],
+                ]);
+
+                return response()->json([
+                    'message' => 'Kode OTP sudah kedaluwarsa. Silakan kirim ulang OTP.',
+                ], 410);
+            }
+
+            if (!Hash::check((string) $request->code, $cachedOtp['hash'])) {
+                $attempts = (int) Cache::get($this->otpAttemptsKey($normalizedEmail), 0) + 1;
+                Cache::put(
+                    $this->otpAttemptsKey($normalizedEmail),
+                    $attempts,
+                    now()->addMinutes(self::OTP_TTL_MINUTES)
+                );
+
+                $this->logAuthDebug('OTP code mismatch.', [
+                    'email' => $normalizedEmail,
+                    'attempts' => $attempts,
+                ]);
+
+                if ($attempts >= self::OTP_MAX_ATTEMPTS) {
+                    $lockoutUntil = now()->addSeconds(self::OTP_LOCKOUT_SECONDS)->timestamp;
+                    Cache::put(
+                        $this->otpLockoutKey($normalizedEmail),
+                        $lockoutUntil,
+                        now()->addSeconds(self::OTP_LOCKOUT_SECONDS)
+                    );
+
+                    return response()->json([
+                        'message' => 'Terlalu banyak percobaan OTP. Coba lagi dalam ' . self::OTP_LOCKOUT_SECONDS . ' detik.',
+                        'retry_after' => self::OTP_LOCKOUT_SECONDS,
+                    ], 429);
+                }
+
+                return response()->json([
+                    'message' => 'Kode OTP salah. Coba lagi atau kirim ulang OTP baru.',
+                ], 401);
+            }
+
+            $user = $this->findUserByEmail($normalizedEmail);
+            $intent = (string) ($otpSession['intent'] ?? 'login');
+
+            if (!$user) {
+                $this->clearOtpState($normalizedEmail);
+
+                return response()->json([
+                    'message' => 'User tidak ditemukan',
+                ], 404);
+            }
+
+            if ($intent === 'register' && is_null($user->email_verified_at)) {
+                $user->forceFill([
+                    'email_verified_at' => now(),
+                ])->save();
+            }
+
+            $this->deleteExpiredTokens($user->id);
+
+            $token = $user->createToken(
+                'auth_token',
+                ['*'],
+                now()->addMinutes($this->authCookieTtlMinutes())
+            )->plainTextToken;
+
+            $this->logAuthDebug('OTP verified and Sanctum token created.', [
+                'email' => $normalizedEmail,
+                'user_id' => $user->id,
+            ]);
+
+            $this->clearOtpState($normalizedEmail);
+
+            $responsePayload = [
+                'message' => $intent === 'register'
+                    ? 'Akun berhasil diverifikasi dan login berhasil'
+                    : 'Login berhasil',
+                'user' => $user->fresh(),
+            ];
+
+            if ($this->shouldExposeDebugOtp()) {
+                $responsePayload['token'] = $token;
+            }
+
+            return response()
+                ->json($responsePayload)
+                ->cookie($this->makeAuthTokenCookie($token));
+        });
+
+        if ($response instanceof \Symfony\Component\HttpFoundation\Response) {
+            return $response;
         }
 
         return response()->json([
-            'message' => 'Kode OTP salah. Coba lagi atau kirim ulang OTP baru.'
-        ], 401);
+            'message' => 'Verifikasi OTP sedang diproses. Silakan coba lagi sebentar.',
+        ], 429);
     }
 
-    $user = $this->findUserByEmail($normalizedEmail);
-    $intent = is_array($otpSession) ? (string) ($otpSession['intent'] ?? 'login') : 'login';
+    public function resendOtp(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+            'request_token' => 'required|string|min:20',
+        ]);
 
-    if (!$user) {
-        $this->clearOtpState($normalizedEmail);
+        $normalizedEmail = $this->normalizeEmail($request->email);
+        $otpSession = Cache::get($this->otpSessionKey($normalizedEmail));
 
-        return response()->json([
-            'message' => 'User tidak ditemukan'
-        ], 404);
+        if (
+            !is_array($otpSession)
+            || !isset($otpSession['request_token'])
+            || !hash_equals((string) $otpSession['request_token'], (string) $request->request_token)
+        ) {
+            return response()->json([
+                'message' => 'Sesi verifikasi tidak valid. Silakan mulai login lagi.',
+            ], 419);
+        }
+
+        $user = $this->findUserByEmail($normalizedEmail);
+
+        if (!$user) {
+            return response()->json([
+                'message' => 'User tidak ditemukan',
+            ], 404);
+        }
+
+        return $this->sendOtpResponse($user, (string) ($otpSession['intent'] ?? 'login'));
     }
 
-    if ($intent === 'register' && is_null($user->email_verified_at)) {
-        $user->forceFill([
-            'email_verified_at' => now(),
-        ])->save();
-    }
-
-    $this->deleteExpiredTokens($user->id);
-
-    $token = $user->createToken(
-        'auth_token',
-        ['*'],
-        now()->addMinutes($this->authCookieTtlMinutes())
-    )->plainTextToken;
-
-    $this->logAuthDebug('OTP verified and Sanctum token created.', [
-        'email' => $normalizedEmail,
-        'user_id' => $user->id,
-    ]);
-
-    $this->clearOtpState($normalizedEmail);
-
-    $responsePayload = [
-        'message' => $intent === 'register'
-            ? 'Akun berhasil diverifikasi dan login berhasil'
-            : 'Login berhasil',
-        'user' => $user->fresh(),
-    ];
-
-    if ($this->shouldExposeDebugOtp()) {
-        $responsePayload['token'] = $token;
-    }
-
-    return response()
-        ->json($responsePayload)
-        ->cookie($this->makeAuthTokenCookie($token));
-}
-
-public function resendOtp(Request $request)
-{
-    $request->validate([
-        'email' => 'required|email',
-        'request_token' => 'required|string|min:20',
-    ]);
-
-    $normalizedEmail = $this->normalizeEmail($request->email);
-    $otpSession = Cache::get($this->otpSessionKey($normalizedEmail));
-
-    if (
-        !is_array($otpSession)
-        || !isset($otpSession['request_token'])
-        || !hash_equals((string) $otpSession['request_token'], (string) $request->request_token)
-    ) {
-        return response()->json([
-            'message' => 'Sesi verifikasi tidak valid. Silakan mulai login lagi.',
-        ], 419);
-    }
-
-    $user = $this->findUserByEmail($normalizedEmail);
-
-    if (!$user) {
-        return response()->json([
-            'message' => 'User tidak ditemukan'
-        ], 404);
-    }
-
-    return $this->sendOtpResponse($user, (string) ($otpSession['intent'] ?? 'login'));
-}
-
-    // =========================
-    // LOGOUT
-    // =========================
     public function logout(Request $request)
     {
         $request->user()?->currentAccessToken()?->delete();
 
         return response()
             ->json([
-                'message' => 'Logout berhasil'
+                'message' => 'Logout berhasil',
             ])
             ->withCookie($this->forgetAuthTokenCookie());
     }
 
-    // =========================
-    // GET USER LOGIN
-    // =========================
     public function me(Request $request)
     {
         return response()->json($request->user());
@@ -336,81 +341,73 @@ public function resendOtp(Request $request)
         ]);
     }
 
-    // =========================
-    // GOOGLE REDIRECT
-    // =========================
     public function googleRedirect()
     {
         return Socialite::driver('google')->stateless()->redirect();
     }
 
-    // =========================
-    // GOOGLE CALLBACK
-    // =========================
-   public function googleCallback()
-{
-    try {
-        $googleUser = Socialite::driver('google')->stateless()->user();
+    public function googleCallback()
+    {
+        try {
+            $googleUser = Socialite::driver('google')->stateless()->user();
 
-        $email = $googleUser->getEmail() ?? $googleUser->getId() . '@google.com';
-        $normalizedEmail = $this->normalizeEmail($email);
+            $email = $googleUser->getEmail() ?? $googleUser->getId() . '@google.com';
+            $normalizedEmail = $this->normalizeEmail($email);
 
-        $user = $this->findUserByEmail($normalizedEmail);
+            $user = $this->findUserByEmail($normalizedEmail);
 
-        if ($user) {
-            $updates = [];
+            if ($user) {
+                $updates = [];
 
-            if (!$user->google_id) {
-                $updates['google_id'] = $googleUser->getId();
+                if (!$user->google_id) {
+                    $updates['google_id'] = $googleUser->getId();
+                }
+
+                if (!$user->avatar) {
+                    $updates['avatar'] = $googleUser->getAvatar();
+                }
+
+                if (is_null($user->email_verified_at)) {
+                    $updates['email_verified_at'] = now();
+                }
+
+                if ($updates !== []) {
+                    $user->update($updates);
+                }
+            } else {
+                $user = User::create([
+                    'name' => $googleUser->getName(),
+                    'email' => $normalizedEmail,
+                    'google_id' => $googleUser->getId(),
+                    'avatar' => $googleUser->getAvatar(),
+                    'email_verified_at' => now(),
+                    'password' => null,
+                ]);
             }
 
-            if (!$user->avatar) {
-                $updates['avatar'] = $googleUser->getAvatar();
-            }
-
-            if (is_null($user->email_verified_at)) {
-                $updates['email_verified_at'] = now();
-            }
-
-            if ($updates !== []) {
-                $user->update($updates);
-            }
-        } else {
-            $user = User::create([
-                'name'      => $googleUser->getName(),
-                'email'     => $normalizedEmail,
-                'google_id' => $googleUser->getId(),
-                'avatar'    => $googleUser->getAvatar(),
-                'email_verified_at' => now(),
-                'password'  => null,
+            return $this->googleOtpRedirect($user);
+        } catch (Throwable $e) {
+            Log::error('Google login failed.', [
+                'event' => 'auth_google_login_failed',
+                'message' => $e->getMessage(),
+                'oauth_error' => $this->extractGoogleOauthError($e),
+                'oauth_error_description' => $this->extractGoogleOauthErrorDescription($e),
+                'error_code' => $this->resolveGoogleLoginErrorCode($e),
+                'redirect_uri' => config('services.google.redirect'),
             ]);
+
+            return redirect()->to($this->frontendLoginUrl([
+                'error' => $this->resolveGoogleLoginErrorCode($e),
+            ]));
         }
-
-        return $this->googleOtpRedirect($user);
-
-    } catch (Throwable $e) {
-        Log::error('Google login failed.', [
-            'event' => 'auth_google_login_failed',
-            'message' => $e->getMessage(),
-            'oauth_error' => $this->extractGoogleOauthError($e),
-            'oauth_error_description' => $this->extractGoogleOauthErrorDescription($e),
-            'error_code' => $this->resolveGoogleLoginErrorCode($e),
-            'redirect_uri' => config('services.google.redirect'),
-        ]);
-
-        return redirect()->to($this->frontendLoginUrl([
-            'error' => $this->resolveGoogleLoginErrorCode($e),
-        ]));
     }
-  }
 
     private function sendOtpResponse(
         User $user,
         string $intent = 'login',
         ?string $successMessage = null,
         int $successStatus = 200
-    )
-    {
+    ) {
         $otpStatus = $this->dispatchOtp($user, $intent);
 
         if (!$otpStatus['sent']) {
@@ -519,9 +516,9 @@ public function resendOtp(Request $request)
         Cache::forget($this->otpLockoutKey($normalizedEmail));
 
         try {
-            Mail::raw("Kode OTP kamu: {$otp}", function ($msg) use ($user) {
-                $msg->to($user->email)->subject('OTP Login');
-            });
+            Mail::to($user->email)->queue(
+                new AuthOtpMail($otp, $intent, self::OTP_TTL_MINUTES)
+            );
         } catch (Throwable $exception) {
             $this->clearOtpState($normalizedEmail);
 
@@ -610,6 +607,11 @@ public function resendOtp(Request $request)
     private function otpLockoutKey(string $normalizedEmail): string
     {
         return 'otp_lockout_' . sha1($normalizedEmail);
+    }
+
+    private function otpVerifyLockKey(string $normalizedEmail): string
+    {
+        return 'otp_verify_lock_' . sha1($normalizedEmail);
     }
 
     private function normalizeEmail(string $email): string

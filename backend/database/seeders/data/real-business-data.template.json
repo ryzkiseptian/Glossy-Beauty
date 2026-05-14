@@ -1,0 +1,104 @@
+{
+  "meta": {
+    "default_actor_email": "admin@glossybeauty.com"
+  },
+  "categories": [
+    {
+      "name": "Cushion",
+      "slug": "cushion",
+      "description": "Base makeup cushion"
+    }
+  ],
+  "brands": [
+    {
+      "name": "Wardah",
+      "slug": "wardah",
+      "description": "Brand kosmetik lokal",
+      "logo": "https://cdn.domain.com/brand/wardah.png"
+    }
+  ],
+  "suppliers": [
+    {
+      "name": "PT Supplier Asli",
+      "code": "SUP-ASLI-001",
+      "contact_person": "Nama PIC",
+      "email": "supplier@example.com",
+      "phone": "081234567890",
+      "province": "Jawa Barat",
+      "city": "Bandung",
+      "address": "Jl. Supplier Asli No. 1",
+      "notes": "Supplier utama brand lokal",
+      "is_active": true
+    }
+  ],
+  "products": [
+    {
+      "name": "Wardah Colorfit Cushion",
+      "slug": "wardah-colorfit-cushion",
+      "description": "Cushion coverage natural",
+      "category": "Cushion",
+      "brand": "Wardah",
+      "primary_supplier_code": "SUP-ASLI-001",
+      "price": 129000,
+      "weight_grams": 50,
+      "length_cm": 8,
+      "width_cm": 8,
+      "height_cm": 4,
+      "image": "products/wardah-colorfit-cushion.jpg",
+      "is_active": true
+    }
+  ],
+  "variants": [
+    {
+      "product_slug": "wardah-colorfit-cushion",
+      "shade_name": "Warm Ivory",
+      "shade_code": "WI",
+      "sku": "WCC-WI-001",
+      "price": 129000,
+      "weight_grams": 50,
+      "length_cm": 8,
+      "width_cm": 8,
+      "height_cm": 4,
+      "primary_supplier_code": "SUP-ASLI-001",
+      "is_active": true
+    }
+  ],
+  "purchase_orders": [
+    {
+      "po_number": "PO-REAL-001",
+      "supplier_code": "SUP-ASLI-001",
+      "status": "received",
+      "ordered_at": "2026-05-13",
+      "expected_at": "2026-05-15",
+      "received_at": "2026-05-13 10:00:00",
+      "notes": "PO awal data asli",
+      "items": [
+        {
+          "product_slug": "wardah-colorfit-cushion",
+          "variant_sku": "WCC-WI-001",
+          "qty_ordered": 12,
+          "qty_received": 12,
+          "unit_cost": 82000
+        }
+      ]
+    }
+  ],
+  "stock_opnames": [
+    {
+      "opname_number": "SO-REAL-001",
+      "status": "applied",
+      "started_at": "2026-05-13 12:00:00",
+      "applied_at": "2026-05-13 12:15:00",
+      "notes": "Sinkron stok awal gudang",
+      "items": [
+        {
+          "target_type": "variant",
+          "product_slug": "wardah-colorfit-cushion",
+          "variant_sku": "WCC-WI-001",
+          "counted_stock": 10,
+          "notes": "Ada 2 unit rusak"
+        }
+      ]
+    }
+  ]
+}

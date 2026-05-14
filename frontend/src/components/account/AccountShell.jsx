@@ -41,7 +41,7 @@ export default function AccountShell({
               <h1 className="heading-page mt-3 max-w-3xl">{title}</h1>
               <p className="body-muted mt-4 max-w-2xl">{description}</p>
             </div>
-            {actions}
+            {actions ? <div className="max-sm:w-full">{actions}</div> : null}
           </div>
         </div>
 

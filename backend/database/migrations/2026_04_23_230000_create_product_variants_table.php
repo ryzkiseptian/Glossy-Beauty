@@ -26,7 +26,9 @@ return new class extends Migration
             $table->unique(['product_id', 'slug']);
         });
 
-        $this->seedInitialShades();
+        if ($this->shouldSeedBootstrapVariants()) {
+            $this->seedInitialShades();
+        }
     }
 
     public function down(): void
@@ -174,5 +176,10 @@ return new class extends Migration
         if ($rows !== []) {
             DB::table('product_variants')->insert($rows);
         }
+    }
+
+    private function shouldSeedBootstrapVariants(): bool
+    {
+        return app()->environment(['local', 'testing']);
     }
 };

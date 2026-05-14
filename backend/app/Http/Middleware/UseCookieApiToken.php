@@ -11,6 +11,7 @@ class UseCookieApiToken
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->bearerToken()) {
+            $request->attributes->set('cookie_api_token_authenticated', false);
             return $next($request);
         }
 
@@ -19,6 +20,9 @@ class UseCookieApiToken
 
         if (is_string($cookieToken) && trim($cookieToken) !== '') {
             $request->headers->set('Authorization', 'Bearer ' . trim($cookieToken));
+            $request->attributes->set('cookie_api_token_authenticated', true);
+        } else {
+            $request->attributes->set('cookie_api_token_authenticated', false);
         }
 
         return $next($request);

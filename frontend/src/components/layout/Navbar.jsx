@@ -19,6 +19,7 @@ export default function Navbar() {
   const location = useLocation()
   const navigate = useNavigate()
   const cartCount = useCartStore((state) => state.count)
+  const hydrated = useAuthStore((state) => state.hydrated)
   const user = useAuthStore((state) => state.user)
   const clearAuth = useAuthStore((state) => state.logout)
   const [query, setQuery] = useState('')
@@ -139,7 +140,7 @@ export default function Navbar() {
                 )}
               </Link>
 
-              {user ? (
+              {hydrated && user ? (
                 <div className="hidden items-center gap-2 rounded-full border border-surface-200 bg-white px-2 py-1.5 lg:flex">
                   <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-white">
                     {user.name?.[0]?.toUpperCase() || 'U'}
@@ -169,7 +170,7 @@ export default function Navbar() {
                     Keluar
                   </button>
                 </div>
-              ) : (
+              ) : hydrated ? (
                 <Link
                   to="/login"
                   className="hidden items-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(180,84,108,0.2)] transition hover:bg-brand-600 lg:inline-flex"
@@ -177,6 +178,8 @@ export default function Navbar() {
                   <User size={16} />
                   Masuk
                 </Link>
+              ) : (
+                <div className="hidden h-[3.125rem] w-[7.5rem] rounded-full border border-surface-200 bg-white/80 lg:block" />
               )}
 
               <button
@@ -249,12 +252,12 @@ export default function Navbar() {
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 py-5">
-              {user ? (
+              {hydrated && user ? (
                 <div className="mb-6 rounded-[1.5rem] border border-surface-200 bg-surface-50 p-4">
                   <p className="text-sm font-bold text-ink-900">{user.name}</p>
                   <p className="mt-1 text-xs text-ink-500">{user.email}</p>
                 </div>
-              ) : (
+              ) : hydrated ? (
                 <Link
                   to="/login"
                   className="mb-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-600"
@@ -262,6 +265,8 @@ export default function Navbar() {
                   <User size={16} />
                   Masuk
                 </Link>
+              ) : (
+                <div className="mb-6 h-12 rounded-full bg-surface-100" />
               )}
 
               <DrawerSection title="Menu Cepat">
@@ -308,7 +313,7 @@ export default function Navbar() {
               </DrawerSection>
             </div>
 
-            {user && (
+            {hydrated && user && (
               <div className="border-t border-surface-200 px-5 py-4">
                 {user.role === 'admin' && (
                   <Link

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Product extends Model
 {
@@ -13,8 +14,11 @@ class Product extends Model
         'name',
         'slug',
         'description',
+        'created_by_user_id',
+        'updated_by_user_id',
         'category_id',
         'brand_id',
+        'primary_supplier_id',
         'price',
         'stock',
         'weight_grams',
@@ -59,6 +63,21 @@ class Product extends Model
     public function brand()
     {
         return $this->belongsTo(Brand::class);
+    }
+
+    public function primarySupplier()
+    {
+        return $this->belongsTo(Supplier::class, 'primary_supplier_id');
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function updater()
+    {
+        return $this->belongsTo(User::class, 'updated_by_user_id');
     }
 
     public function getTotalStockAttribute(): int
@@ -110,6 +129,10 @@ class Product extends Model
     protected static function booted(): void
     {
         static::deleting(function (self $product) {
+            if (! $product->isForceDeleting() && $product->exists) {
+                $product->archiveUniqueIdentifiers();
+            }
+
             $variantQuery = ProductVariant::withTrashed()->where('product_id', $product->id);
 
             if ($product->isForceDeleting()) {
@@ -119,5 +142,19 @@ class Product extends Model
 
             $variantQuery->get()->each->delete();
         });
+    }
+
+    private function archiveUniqueIdentifiers(): void
+    {
+        $archivedSlug = sprintf(
+            '%s--deleted-%s-%s',
+            $this->slug ?: Str::slug($this->name ?: 'product'),
+            $this->id,
+            Str::lower(Str::random(6))
+        );
+
+        $this->forceFill([
+            'slug' => Str::limit($archivedSlug, 255, ''),
+        ])->saveQuietly();
     }
 }

@@ -58,6 +58,9 @@ class ProductVariantController extends Controller
         $data['price'] = array_key_exists('price', $data)
             ? $data['price']
             : ($variant?->price ?? null);
+        $data['primary_supplier_id'] = array_key_exists('primary_supplier_id', $data)
+            ? $data['primary_supplier_id']
+            : ($variant?->primary_supplier_id ?? null);
         $data['sku'] = ! empty($data['sku']) ? Str::upper($data['sku']) : $this->generateSku($product, $shadeName, $variant);
         $data['is_active'] = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : ($variant?->is_active ?? true);
 
@@ -69,7 +72,7 @@ class ProductVariantController extends Controller
         $product = Product::query()->findOrFail($productId);
 
         return response()->json([
-            'data' => $this->variantQuery($request, $product)->get(),
+            'data' => $this->variantQuery($request, $product)->with('primarySupplier:id,name,code')->get(),
             'total_stock' => $product->total_stock,
         ]);
     }
@@ -89,7 +92,7 @@ class ProductVariantController extends Controller
 
         return response()->json([
             'message' => 'Variant berhasil ditambahkan',
-            'data' => $variant->fresh('product'),
+            'data' => $variant->fresh(['product', 'primarySupplier:id,name,code']),
             'total_stock' => $product->fresh()->total_stock,
         ], 201);
     }
@@ -103,7 +106,7 @@ class ProductVariantController extends Controller
 
         return response()->json([
             'message' => 'Variant berhasil diperbarui',
-            'data' => $variant->fresh('product'),
+            'data' => $variant->fresh(['product', 'primarySupplier:id,name,code']),
             'total_stock' => $variant->product->fresh()->total_stock,
         ]);
     }

@@ -11,6 +11,12 @@ use Illuminate\Validation\ValidationException;
 
 class OrderStockService
 {
+    public function __construct(
+        private readonly InventoryMovementService $inventoryMovementService,
+        private readonly InventoryCostingService $inventoryCostingService,
+    ) {
+    }
+
     public function reserveForOrder(Order $order, Collection $itemInputs): Collection
     {
         $productIds = $itemInputs->pluck('product_id')->unique()->values();
@@ -30,7 +36,7 @@ class OrderStockService
             ->get()
             ->keyBy('id');
 
-        $items = $itemInputs->map(function (array $item) use ($products, $variants) {
+        $items = $itemInputs->map(function (array $item) use ($order, $products, $variants) {
             $product = $products->get($item['product_id']);
 
             if (! $product) {
@@ -64,7 +70,11 @@ class OrderStockService
                     ]);
                 }
 
+                $stockBefore = (int) $variant->stock;
                 $variant->decrement('stock', $quantity);
+                $stockAfter = max(0, $stockBefore - $quantity);
+                $variant->forceFill(['stock' => $stockAfter]);
+                $this->inventoryMovementService->recordOrderReservation($order, $variant, $quantity, $stockBefore, $stockAfter);
                 $price = (float) $variant->effective_price;
 
                 return [
@@ -87,7 +97,11 @@ class OrderStockService
                 ]);
             }
 
+            $stockBefore = (int) $product->stock;
             $product->decrement('stock', $quantity);
+            $stockAfter = max(0, $stockBefore - $quantity);
+            $product->forceFill(['stock' => $stockAfter]);
+            $this->inventoryMovementService->recordOrderReservation($order, $product, $quantity, $stockBefore, $stockAfter);
             $price = (float) $product->price;
 
             return [
@@ -111,14 +125,160 @@ class OrderStockService
 
     public function commitReservation(Order $order): void
     {
-        $order->items()
+        $commitTimestamp = now();
+        $items = $order->items()
             ->where('stock_status', 'reserved')
-            ->each(function (OrderItem $item) {
+            ->get();
+
+        $averageCosts = $this->inventoryCostingService->resolveAverageCostsForOrderItems($items, $commitTimestamp);
+
+        $items->each(function (OrderItem $item) use ($order, $commitTimestamp, $averageCosts) {
+                $target = $item->product_variant_id
+                    ? ProductVariant::withTrashed()->find($item->product_variant_id)
+                    : Product::withTrashed()->find($item->product_id);
+
+                $costKey = $item->product_variant_id
+                    ? 'variant-' . (int) $item->product_variant_id
+                    : 'product-' . (int) $item->product_id;
+                $costBasisUnit = $averageCosts[$costKey] ?? null;
+
                 $item->forceFill([
                     'stock_status' => 'committed',
-                    'committed_at' => now(),
+                    'committed_at' => $commitTimestamp,
+                    'cost_basis_unit' => $costBasisUnit,
+                    'cost_basis_total' => $costBasisUnit !== null
+                        ? round((float) $costBasisUnit * (int) $item->quantity, 2)
+                        : null,
+                    'cost_basis_source' => $costBasisUnit !== null ? 'weighted_average_po' : 'unavailable',
+                    'cost_snapshotted_at' => $costBasisUnit !== null ? $commitTimestamp : null,
                 ])->save();
+
+                if ($target) {
+                    $this->inventoryMovementService->recordOrderCommit(
+                        $order,
+                        $target,
+                        (int) ($item->reserved_quantity ?: $item->quantity)
+                    );
+                }
             });
+    }
+
+    public function validateRetryReservationAvailability(Order $order): void
+    {
+        $items = $order->items()
+            ->where('stock_status', 'released')
+            ->get();
+
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $productIds = $items->pluck('product_id')->unique()->values();
+        $variantIds = $items->pluck('product_variant_id')->filter()->unique()->values();
+
+        $products = Product::withTrashed()
+            ->whereIn('id', $productIds)
+            ->get()
+            ->keyBy('id');
+
+        $variants = ProductVariant::withTrashed()
+            ->whereIn('id', $variantIds)
+            ->get()
+            ->keyBy('id');
+
+        $items->each(function (OrderItem $item) use ($products, $variants) {
+            $quantity = (int) ($item->reserved_quantity ?: $item->quantity);
+
+            if ($item->product_variant_id) {
+                $variant = $variants->get($item->product_variant_id);
+
+                if (! $variant || (int) $variant->stock < $quantity) {
+                    throw ValidationException::withMessages([
+                        'order_id' => "Stok shade {$item->shade_name} untuk {$item->product_name} tidak lagi cukup untuk melanjutkan pembayaran.",
+                    ]);
+                }
+
+                return;
+            }
+
+            $product = $products->get($item->product_id);
+
+            if (! $product || (int) $product->stock < $quantity) {
+                throw ValidationException::withMessages([
+                    'order_id' => "Stok produk {$item->product_name} tidak lagi cukup untuk melanjutkan pembayaran.",
+                ]);
+            }
+        });
+    }
+
+    public function restoreReleasedReservation(Order $order): void
+    {
+        $items = $order->items()
+            ->where('stock_status', 'released')
+            ->lockForUpdate()
+            ->get();
+
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $productIds = $items->pluck('product_id')->unique()->values();
+        $variantIds = $items->pluck('product_variant_id')->filter()->unique()->values();
+
+        $products = Product::withTrashed()
+            ->whereIn('id', $productIds)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $variants = ProductVariant::withTrashed()
+            ->whereIn('id', $variantIds)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        $restoredAt = now();
+
+        $items->each(function (OrderItem $item) use ($order, $products, $variants, $restoredAt) {
+            $quantity = (int) ($item->reserved_quantity ?: $item->quantity);
+
+            if ($item->product_variant_id) {
+                $variant = $variants->get($item->product_variant_id);
+
+                if (! $variant || (int) $variant->stock < $quantity) {
+                    throw ValidationException::withMessages([
+                        'order_id' => "Stok shade {$item->shade_name} untuk {$item->product_name} tidak lagi cukup untuk melanjutkan pembayaran.",
+                    ]);
+                }
+
+                $stockBefore = (int) $variant->stock;
+                $variant->decrement('stock', $quantity);
+                $stockAfter = max(0, $stockBefore - $quantity);
+                $variant->forceFill(['stock' => $stockAfter]);
+                $this->inventoryMovementService->recordOrderReservation($order, $variant, $quantity, $stockBefore, $stockAfter);
+            } else {
+                $product = $products->get($item->product_id);
+
+                if (! $product || (int) $product->stock < $quantity) {
+                    throw ValidationException::withMessages([
+                        'order_id' => "Stok produk {$item->product_name} tidak lagi cukup untuk melanjutkan pembayaran.",
+                    ]);
+                }
+
+                $stockBefore = (int) $product->stock;
+                $product->decrement('stock', $quantity);
+                $stockAfter = max(0, $stockBefore - $quantity);
+                $product->forceFill(['stock' => $stockAfter]);
+                $this->inventoryMovementService->recordOrderReservation($order, $product, $quantity, $stockBefore, $stockAfter);
+            }
+
+            $item->forceFill([
+                'stock_status' => 'reserved',
+                'reserved_at' => $restoredAt,
+                'released_at' => null,
+                'committed_at' => null,
+            ])->save();
+        });
     }
 
     public function releaseReservation(Order $order): void
@@ -147,20 +307,28 @@ class OrderStockService
             ->get()
             ->keyBy('id');
 
-        $items->each(function (OrderItem $item) use ($products, $variants) {
+        $items->each(function (OrderItem $item) use ($order, $products, $variants) {
             $quantity = (int) ($item->reserved_quantity ?: $item->quantity);
 
             if ($item->product_variant_id) {
                 $variant = $variants->get($item->product_variant_id);
 
                 if ($variant) {
+                    $stockBefore = (int) $variant->stock;
                     $variant->increment('stock', $quantity);
+                    $stockAfter = $stockBefore + $quantity;
+                    $variant->forceFill(['stock' => $stockAfter]);
+                    $this->inventoryMovementService->recordOrderRelease($order, $variant, $quantity, $stockBefore, $stockAfter);
                 }
             } else {
                 $product = $products->get($item->product_id);
 
                 if ($product) {
+                    $stockBefore = (int) $product->stock;
                     $product->increment('stock', $quantity);
+                    $stockAfter = $stockBefore + $quantity;
+                    $product->forceFill(['stock' => $stockAfter]);
+                    $this->inventoryMovementService->recordOrderRelease($order, $product, $quantity, $stockBefore, $stockAfter);
                 }
             }
 

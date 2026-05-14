@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->api(prepend: [
             \App\Http\Middleware\UseCookieApiToken::class,
+            \App\Http\Middleware\EnsureCookieApiRequestsAreFrontend::class,
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
             \App\Http\Middleware\LogAuthRateLimitEvents::class,
         ]);

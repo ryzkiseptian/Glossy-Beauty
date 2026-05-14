@@ -25,6 +25,7 @@ const mapShade = (shade, product) => {
   const imageUrl = getImageUrl(rawImage, shade.image_url || product.image_url || null)
   const shadeName = shade.shade_name || shade.name || ''
   const stock = Number(shade.stock ?? 0)
+  const effectivePrice = Number(shade.effective_price ?? shade.price ?? product.price ?? 0)
 
   return {
     id: shade.id,
@@ -32,7 +33,7 @@ const mapShade = (shade, product) => {
     nama: shadeName,
     nama_shade: shadeName,
     slug: shade.slug || slugify(shadeName),
-    harga: Number(shade.price ?? product.price ?? 0),
+    harga: effectivePrice,
     stok: stock,
     kode_warna: shade.shade_code || null,
     sku: shade.sku || null,
@@ -54,6 +55,11 @@ export function mapProduk(product) {
         .map((shade) => mapShade(shade, product))
         .filter(Boolean)
     : []
+  const shadePrices = shades
+    .map((shade) => Number(shade.harga || 0))
+    .filter((price) => price > 0)
+  const lowestShadePrice = shadePrices.length > 0 ? Math.min(...shadePrices) : null
+  const highestShadePrice = shadePrices.length > 0 ? Math.max(...shadePrices) : null
   const totalStock = Number(product.total_stock ?? (shades.length > 0 ? shades.reduce((sum, shade) => sum + Number(shade.stok || 0), 0) : 0))
 
   return {
@@ -61,7 +67,10 @@ export function mapProduk(product) {
     id_produk: product.id,
     nama: product.name,
     nama_produk: product.name,
-    harga: Number(product.price),
+    harga: Number(lowestShadePrice ?? product.price ?? 0),
+    harga_mulai: Number(lowestShadePrice ?? product.price ?? 0),
+    harga_tertinggi: Number(highestShadePrice ?? lowestShadePrice ?? product.price ?? 0),
+    punya_variasi_harga: Boolean(lowestShadePrice !== null && highestShadePrice !== null && lowestShadePrice !== highestShadePrice),
     foto: product.image || null,
     foto_utama: rawImage,
     foto_url: imageUrl,

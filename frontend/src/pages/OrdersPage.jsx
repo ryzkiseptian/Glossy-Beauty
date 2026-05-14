@@ -8,6 +8,13 @@ import { useAuthStore } from '../store/authStore'
 import AccountShell from '../components/account/AccountShell'
 import Button from '../components/ui/Button'
 import Badge from '../components/ui/Badge'
+import {
+  getOrderStatusMeta,
+  getPaymentStatusMeta,
+  isOutstandingPayment,
+  isRunningOrder,
+  isSuccessfulPayment,
+} from '../utils/orderStatusMeta'
 
 const formatRp = (value) => `Rp ${Number(value || 0).toLocaleString('id-ID')}`
 const formatTanggal = (date) => (
@@ -15,25 +22,6 @@ const formatTanggal = (date) => (
     ? new Date(date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
     : '-'
 )
-
-const STATUS_BADGE = {
-  pending: { variant: 'danger', label: 'Menunggu Pembayaran' },
-  paid: { variant: 'success', label: 'Siap Diproses' },
-  failed: { variant: 'danger', label: 'Pembayaran Gagal' },
-  processing: { variant: 'neutral', label: 'Sedang Diproses' },
-  shipped: { variant: 'primary', label: 'Dalam Pengiriman' },
-  delivered: { variant: 'success', label: 'Sudah Diterima' },
-  cancelled: { variant: 'danger', label: 'Dibatalkan' },
-  cancel: { variant: 'danger', label: 'Dibatalkan' },
-}
-
-const PAYMENT_BADGE = {
-  unpaid: { variant: 'danger', label: 'Belum Bayar' },
-  pending: { variant: 'primary', label: 'Menunggu Pembayaran' },
-  paid: { variant: 'success', label: 'Lunas' },
-  failed: { variant: 'danger', label: 'Gagal' },
-  refunded: { variant: 'neutral', label: 'Refunded' },
-}
 
 export default function OrdersPage() {
   const user = useAuthStore((state) => state.user)
@@ -107,7 +95,7 @@ export default function OrdersPage() {
                 <p className="eyebrow">Ringkasan pesanan</p>
                 <h2 className="heading-section mt-3">Pesanan saya</h2>
               </div>
-              <Badge variant="neutral" className="justify-center px-4 py-2 text-sm">
+              <Badge variant="neutral" className="justify-center self-start px-4 py-2 text-sm sm:self-auto">
                 {pesananList.length} pesanan tercatat
               </Badge>
             </div>
@@ -116,12 +104,12 @@ export default function OrdersPage() {
               <MetricCard label="Total pesanan" value={`${pesananList.length}`} caption="Semua order tercatat" />
               <MetricCard
                 label="Masih berjalan"
-                value={`${pesananList.filter((item) => !['delivered', 'cancelled', 'cancel', 'failed'].includes(item.status_pesanan)).length}`}
+                value={`${pesananList.filter((item) => isRunningOrder(item.status_pesanan)).length}`}
                 caption="Pesanan yang masih diproses"
               />
               <MetricCard
                 label="Sudah dibayar"
-                value={`${pesananList.filter((item) => item.status_bayar === 'paid').length}`}
+                value={`${pesananList.filter((item) => isSuccessfulPayment(item.status_bayar)).length}`}
                 caption="Pembayaran berhasil"
               />
             </div>
@@ -129,9 +117,10 @@ export default function OrdersPage() {
 
           <div className="space-y-4">
             {pesananList.map((pesanan) => {
-              const statusBadge = STATUS_BADGE[pesanan.status_pesanan] || STATUS_BADGE.pending
-              const paymentBadge = PAYMENT_BADGE[pesanan.status_bayar] || PAYMENT_BADGE.unpaid
+              const statusBadge = getOrderStatusMeta(pesanan.status_pesanan)
+              const paymentBadge = getPaymentStatusMeta(pesanan.status_bayar)
               const itemCount = pesanan.detail?.length || 0
+              const needsPayment = isOutstandingPayment(pesanan.status_bayar)
 
               return (
                 <Link
@@ -141,8 +130,8 @@ export default function OrdersPage() {
                 >
                   <div className="flex flex-col gap-4 border-b border-surface-200 pb-5 lg:flex-row lg:items-start lg:justify-between">
                     <div>
-                <p className="eyebrow">Kode pesanan</p>
-                      <h3 className="mt-3 font-display text-2xl font-bold text-ink-900">
+                      <p className="eyebrow">Kode pesanan</p>
+                      <h3 className="mt-3 break-all font-display text-2xl font-bold text-ink-900">
                         {pesanan.kode_pesanan}
                       </h3>
                       <p className="mt-2 text-sm text-ink-600">
@@ -169,9 +158,9 @@ export default function OrdersPage() {
                             {pesanan.channel_pembayaran || pesanan.gateway_pembayaran || 'Pembayaran'}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-2">
+                        <span className="inline-flex max-w-full items-center gap-2 break-all">
                           <Truck size={15} className="text-brand-400" />
-                          Status terpantau
+                          {pesanan.no_resi ? `Resi ${pesanan.no_resi}` : 'Status terpantau'}
                         </span>
                       </div>
 
@@ -192,15 +181,25 @@ export default function OrdersPage() {
                       )}
                     </div>
 
-                    <div className="rounded-[1.5rem] border border-surface-200 bg-white p-4 text-right">
+                    <div className="rounded-[1.5rem] border border-surface-200 bg-white p-4 text-left sm:p-5 lg:text-right">
                       <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-ink-500">
-                        Total pembayaran
+                        {needsPayment ? 'Total tagihan' : 'Total dibayar'}
                       </p>
-                      <p className="price-display mt-3">
+                      <p className="price-display mt-3 break-words">
                         {formatRp(pesanan.total_harga)}
                       </p>
+                      <div className="mt-3 space-y-1 text-xs text-ink-500">
+                        <p>Subtotal {formatRp(pesanan.subtotal)}</p>
+                        <p>Ongkir {formatRp(pesanan.ongkir)}</p>
+                        <p>Diskon {pesanan.diskon ? `-${formatRp(pesanan.diskon)}` : formatRp(0)}</p>
+                      </div>
+                      {needsPayment && (
+                        <p className="mt-3 text-xs font-semibold leading-5 text-brand-600">
+                          Pesanan sudah dibuat. Selesaikan pembayaran dari detail pesanan.
+                        </p>
+                      )}
                       <div className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-brand-600 transition group-hover:translate-x-1">
-                        Lihat detail
+                        {needsPayment ? 'Lanjutkan pembayaran' : 'Lihat detail'}
                         <ChevronRight size={16} />
                       </div>
                     </div>
@@ -219,7 +218,7 @@ function MetricCard({ label, value, caption }) {
   return (
     <div className="rounded-[1.5rem] bg-[linear-gradient(180deg,#ffffff_0%,#fcf8f7_100%)] p-5">
       <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-ink-500">{label}</p>
-      <p className="mt-3 font-display text-4xl font-bold text-ink-900">{value}</p>
+      <p className="mt-3 break-words font-display text-3xl font-bold text-ink-900 sm:text-4xl">{value}</p>
       <p className="mt-2 text-sm leading-6 text-ink-600">{caption}</p>
     </div>
   )

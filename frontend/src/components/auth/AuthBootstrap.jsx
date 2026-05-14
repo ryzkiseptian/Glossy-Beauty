@@ -1,46 +1,55 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { getMe } from '../../services/auth'
 import { useAuthStore } from '../../store/authStore'
-import { PageLoader } from '../ui/PageState'
+
+let authBootstrapPromise = null
+
+const syncAuthSession = async ({ setSession, clearAuth, markHydrated }) => {
+  if (authBootstrapPromise) {
+    return authBootstrapPromise
+  }
+
+  authBootstrapPromise = (async () => {
+    try {
+      const nextUser = await getMe()
+      setSession(nextUser, { markRecent: false })
+    } catch {
+      clearAuth()
+    } finally {
+      markHydrated()
+    }
+  })()
+
+  try {
+    await authBootstrapPromise
+  } finally {
+    authBootstrapPromise = null
+  }
+}
 
 export default function AuthBootstrap({ children }) {
   const setSession = useAuthStore((state) => state.setSession)
   const markHydrated = useAuthStore((state) => state.markHydrated)
   const clearAuth = useAuthStore((state) => state.logout)
-  const [ready, setReady] = useState(false)
+  const hydrated = useAuthStore((state) => state.hydrated)
 
   useEffect(() => {
-    let cancelled = false
-
-    const syncSession = async () => {
-      try {
-        const nextUser = await getMe()
-
-        if (cancelled) return
-
-        setSession(nextUser, { markRecent: false })
-      } catch {
-        if (cancelled) return
-
-        clearAuth()
-      } finally {
-        if (!cancelled) {
-          markHydrated()
-          setReady(true)
-        }
-      }
+    if (hydrated) {
+      return undefined
     }
 
-    syncSession()
+    let cancelled = false
+
+    syncAuthSession({ setSession, clearAuth, markHydrated }).catch(() => {
+      if (!cancelled) {
+        markHydrated()
+      }
+    })
 
     return () => {
       cancelled = true
     }
-  }, [setSession, markHydrated, clearAuth])
-
-  if (!ready) {
-    return <PageLoader label="Menyinkronkan sesi akun..." />
-  }
+  }, [hydrated, setSession, markHydrated, clearAuth])
 
   return children
 }

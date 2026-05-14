@@ -3,12 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use App\Models\ShippingRate;
 use App\Services\CheckoutVoucherService;
 use App\Services\OrderMailService;
 use App\Services\OrderStockService;
 use App\Services\Payments\PaymentPreparationService;
-use App\Services\Shipping\InternalShippingService;
+use App\Services\Shipping\RajaOngkirService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -19,14 +18,14 @@ use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
-    private const ORDER_RELATIONS = ['items.product:id,name,image', 'items.variant:id,product_id,shade_name,shade_code,sku,name,slug,image,price,stock,is_active', 'latestPayment'];
+    private const ORDER_RELATIONS = ['items.product:id,name,image,slug,price,stock', 'items.variant:id,product_id,shade_name,shade_code,sku,name,slug,image,price,stock,is_active', 'latestPayment', 'creator:id,name', 'updater:id,name'];
     private const ALLOWED_ORDER_STATUSES = ['pending', 'paid', 'processing', 'shipped', 'delivered', 'cancelled', 'failed'];
     private const ALLOWED_PAYMENT_STATUSES = ['unpaid', 'pending', 'paid', 'failed', 'refunded'];
 
     public function __construct(
         private readonly PaymentPreparationService $paymentPreparationService,
         private readonly OrderMailService $orderMailService,
-        private readonly InternalShippingService $shippingService,
+        private readonly RajaOngkirService $shippingService,
         private readonly CheckoutVoucherService $voucherService,
         private readonly OrderStockService $orderStockService,
     ) {
@@ -61,14 +60,19 @@ class OrderController extends Controller
             'customer_email' => 'required|email|max:255',
             'customer_phone' => 'nullable|string|max:50',
             'shipping_address' => 'required|string',
+            'shipping_province' => 'required|string|max:255',
+            'shipping_province_id' => 'required|integer|min:1',
             'shipping_city' => 'required|string|max:255',
+            'shipping_city_id' => 'required|integer|min:1',
             'shipping_district' => 'required|string|max:255',
+            'shipping_district_id' => 'required|integer|min:1',
             'shipping_subdistrict' => 'required|string|max:255',
+            'shipping_subdistrict_id' => 'required|integer|min:1',
             'shipping_postal_code' => 'nullable|string|max:20',
             'payment_method' => 'nullable|string|max:100',
             'shipping_method' => 'nullable|string|max:100',
             'shipping_service' => 'nullable|string|max:100',
-            'shipping_rate_id' => 'required|integer|exists:shipping_rates,id',
+            'shipping_rate_id' => 'required|string|max:100',
             'promo_code' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
             'shipping_cost' => 'nullable|numeric|min:0',
@@ -82,43 +86,39 @@ class OrderController extends Controller
 
         $itemInputs = collect($data['items']);
 
-        $shippingRate = ShippingRate::query()
-            ->with(['method', 'zone'])
-            ->whereKey($data['shipping_rate_id'])
-            ->where('is_active', true)
-            ->whereHas('method', fn (Builder $query) => $query->where('is_active', true))
-            ->firstOrFail();
-
         $customerEmail = $this->resolveCustomerEmail($request, $data['customer_email']);
 
-        $order = DB::transaction(function () use ($request, $data, $itemInputs, $shippingRate, $customerEmail) {
+        $order = DB::transaction(function () use ($request, $data, $itemInputs, $customerEmail) {
             $destination = [
+                'province_id' => (int) $data['shipping_province_id'],
+                'province' => $data['shipping_province'],
+                'city_id' => (int) $data['shipping_city_id'],
                 'city' => $data['shipping_city'],
+                'district_id' => (int) $data['shipping_district_id'],
                 'district' => $data['shipping_district'],
+                'subdistrict_id' => (int) $data['shipping_subdistrict_id'],
                 'subdistrict' => $data['shipping_subdistrict'],
                 'postal_code' => $data['shipping_postal_code'] ?? null,
             ];
-            $resolvedZone = $this->shippingService->resolveZone($destination);
-
-            abort_unless(
-                $shippingRate->shipping_zone_id === $resolvedZone->id,
-                422,
-                'Opsi pengiriman tidak cocok dengan kota tujuan yang dipilih.'
-            );
 
             $order = $this->createPendingOrder([
                 'user_id' => $request->user()?->id,
+                'created_by_user_id' => $request->user()?->id,
+                'updated_by_user_id' => $request->user()?->id,
                 'customer_name' => $data['customer_name'],
                 'customer_email' => $customerEmail,
                 'customer_phone' => $data['customer_phone'] ?? null,
                 'shipping_address' => $data['shipping_address'],
+                'shipping_province' => $data['shipping_province'],
+                'shipping_destination_id' => (int) $data['shipping_subdistrict_id'],
+                'shipping_destination_type' => 'subdistrict',
                 'shipping_city' => $data['shipping_city'],
                 'shipping_district' => $data['shipping_district'],
                 'shipping_subdistrict' => $data['shipping_subdistrict'],
                 'shipping_postal_code' => $data['shipping_postal_code'] ?? null,
                 'payment_method' => $data['payment_method'] ?? null,
-                'shipping_method' => $shippingRate?->method?->code ?? ($data['shipping_method'] ?? null),
-                'shipping_service' => $shippingRate?->method?->service_code ?? ($data['shipping_service'] ?? null),
+                'shipping_method' => null,
+                'shipping_service' => null,
                 'promo_code' => $data['promo_code'] ?? null,
                 'notes' => $data['notes'] ?? null,
                 'subtotal' => 0,
@@ -134,7 +134,7 @@ class OrderController extends Controller
             $subtotal = (float) $items->sum('subtotal');
             $discountAmount = $this->voucherService->discountFor($data['promo_code'] ?? null, $subtotal);
             $selectedShippingOption = $this->resolveShippingOption(
-                $shippingRate,
+                (string) $data['shipping_rate_id'],
                 $subtotal,
                 $destination,
                 $itemInputs->all()
@@ -143,8 +143,8 @@ class OrderController extends Controller
             $total = max(0, $subtotal + $shippingCost - $discountAmount);
 
             $order->forceFill([
-                'shipping_method' => $selectedShippingOption['courier_code'],
-                'shipping_service' => $selectedShippingOption['service_code'],
+                'shipping_method' => $selectedShippingOption['courier_name'],
+                'shipping_service' => $selectedShippingOption['service_name'],
                 'subtotal' => $subtotal,
                 'shipping_cost' => $shippingCost,
                 'discount_amount' => $discountAmount,
@@ -191,47 +191,114 @@ class OrderController extends Controller
         $data = $request->validate([
             'status' => ['nullable', 'string', 'max:50', Rule::in(['pending', 'paid', 'processing', 'shipped', 'delivered', 'cancelled', 'cancel', 'failed'])],
             'payment_status' => ['nullable', 'string', 'max:50', Rule::in(self::ALLOWED_PAYMENT_STATUSES)],
+            'shipping_receipt_number' => 'nullable|string|max:100',
+            'shipping_tracking_url' => 'nullable|url|max:2000',
+            'payment_gateway_fee' => 'nullable|numeric|min:0',
+            'shipping_subsidy_cost' => 'nullable|numeric|min:0',
+            'packaging_cost' => 'nullable|numeric|min:0',
+            'other_operational_cost' => 'nullable|numeric|min:0',
         ]);
 
-        if (!array_key_exists('status', $data) && !array_key_exists('payment_status', $data)) {
+        if (
+            ! array_key_exists('status', $data)
+            && ! array_key_exists('payment_status', $data)
+            && ! array_key_exists('shipping_receipt_number', $data)
+            && ! array_key_exists('shipping_tracking_url', $data)
+            && ! array_key_exists('payment_gateway_fee', $data)
+            && ! array_key_exists('shipping_subsidy_cost', $data)
+            && ! array_key_exists('packaging_cost', $data)
+            && ! array_key_exists('other_operational_cost', $data)
+        ) {
             throw ValidationException::withMessages([
                 'status' => 'Status pesanan atau status pembayaran wajib diisi.',
             ]);
         }
 
-        $orderModel = $this->findOrder($request, $order);
-        $previousStatus = (string) $orderModel->status;
-        $nextStatus = $this->normalizeOrderStatus($data['status'] ?? null);
-        $nextPaymentStatus = $data['payment_status'] ?? null;
+        $actorId = $request->user()?->id;
 
-        if ($nextStatus) {
-            $orderModel->status = $nextStatus;
-        }
+        $result = DB::transaction(function () use ($order, $data, $actorId) {
+            $orderModel = $this->findOrderForUpdate($order);
+            $previousStatus = (string) $orderModel->status;
+            $previousPaymentStatus = (string) $orderModel->payment_status;
+            $requestedStatus = array_key_exists('status', $data)
+                ? $this->normalizeOrderStatus($data['status'] ?? null)
+                : null;
+            $requestedPaymentStatus = array_key_exists('payment_status', $data)
+                ? (string) $data['payment_status']
+                : null;
 
-        if ($nextPaymentStatus) {
-            $orderModel->payment_status = $nextPaymentStatus;
-        }
+            $this->assertGatewayManagedPaymentStatusIsNotOverridden($orderModel, $requestedPaymentStatus);
 
-        $orderModel->save();
-        $freshOrder = $orderModel->fresh(self::ORDER_RELATIONS);
+            [$nextStatus, $nextPaymentStatus] = $this->resolveNextAdminState(
+                $orderModel,
+                $requestedStatus,
+                $requestedPaymentStatus
+            );
 
-        if ($nextPaymentStatus === 'paid') {
-            $this->orderStockService->commitReservation($freshOrder);
-        }
+            $nextReceiptNumber = array_key_exists('shipping_receipt_number', $data)
+                ? $this->normalizeOptionalString($data['shipping_receipt_number'] ?? null)
+                : $orderModel->shipping_receipt_number;
+            $nextTrackingUrl = array_key_exists('shipping_tracking_url', $data)
+                ? $this->normalizeOptionalString($data['shipping_tracking_url'] ?? null)
+                : $orderModel->shipping_tracking_url;
+            $paymentGatewayFee = array_key_exists('payment_gateway_fee', $data)
+                ? round((float) $data['payment_gateway_fee'], 2)
+                : (float) $orderModel->payment_gateway_fee;
+            $shippingSubsidyCost = array_key_exists('shipping_subsidy_cost', $data)
+                ? round((float) $data['shipping_subsidy_cost'], 2)
+                : (float) $orderModel->shipping_subsidy_cost;
+            $packagingCost = array_key_exists('packaging_cost', $data)
+                ? round((float) $data['packaging_cost'], 2)
+                : (float) $orderModel->packaging_cost;
+            $otherOperationalCost = array_key_exists('other_operational_cost', $data)
+                ? round((float) $data['other_operational_cost'], 2)
+                : (float) $orderModel->other_operational_cost;
 
-        if (
-            $nextPaymentStatus === 'failed'
-            || $nextStatus === 'cancelled'
-        ) {
-            $this->orderStockService->releaseReservation($freshOrder);
-        }
+            $this->assertShipmentDataIsCompatible($nextStatus, $nextReceiptNumber);
 
-        if ($previousStatus !== (string) $freshOrder->status) {
-            $this->orderMailService->sendOrderStatusUpdatedMail($freshOrder, $previousStatus);
+            $orderModel->forceFill([
+                'status' => $nextStatus,
+                'payment_status' => $nextPaymentStatus,
+                'updated_by_user_id' => $actorId,
+                'shipping_receipt_number' => $nextReceiptNumber,
+                'shipping_tracking_url' => $nextTrackingUrl,
+                'payment_gateway_fee' => $paymentGatewayFee,
+                'shipping_subsidy_cost' => $shippingSubsidyCost,
+                'packaging_cost' => $packagingCost,
+                'other_operational_cost' => $otherOperationalCost,
+                'shipped_at' => $this->resolveShippedAt($orderModel, $nextStatus),
+                'delivered_at' => $this->resolveDeliveredAt($orderModel, $nextStatus),
+            ])->save();
+
+            $freshOrder = $orderModel->fresh(self::ORDER_RELATIONS);
+
+            if ($previousPaymentStatus !== 'paid' && $nextPaymentStatus === 'paid') {
+                $this->orderStockService->commitReservation($freshOrder);
+            }
+
+            if (
+                in_array($previousPaymentStatus, ['unpaid', 'pending'], true)
+                && (
+                    $nextPaymentStatus === 'failed'
+                    || $nextStatus === 'cancelled'
+                    || $nextStatus === 'failed'
+                )
+            ) {
+                $this->orderStockService->releaseReservation($freshOrder);
+            }
+
+            return [
+                'order' => $freshOrder,
+                'previous_status' => $previousStatus,
+            ];
+        });
+
+        if ($result['previous_status'] !== (string) $result['order']->status) {
+            $this->orderMailService->sendOrderStatusUpdatedMail($result['order'], $result['previous_status']);
         }
 
         return response()->json([
-            'data' => $freshOrder,
+            'data' => $result['order'],
         ]);
     }
 
@@ -245,6 +312,21 @@ class OrderController extends Controller
                     $query->orWhere('id', (int) $identifier);
                 }
             })
+            ->firstOrFail();
+    }
+
+    private function findOrderForUpdate(string $identifier): Order
+    {
+        return Order::query()
+            ->with(self::ORDER_RELATIONS)
+            ->where(function (Builder $query) use ($identifier) {
+                $query->where('order_number', $identifier);
+
+                if (is_numeric($identifier)) {
+                    $query->orWhere('id', (int) $identifier);
+                }
+            })
+            ->lockForUpdate()
             ->firstOrFail();
     }
 
@@ -322,16 +404,176 @@ class OrderController extends Controller
         return $status === 'cancel' ? 'cancelled' : $status;
     }
 
-    private function resolveShippingOption(
-        ShippingRate $shippingRate,
-        float $subtotal,
-        array $destination,
-        array $items
-    ): array
+    private function resolveNextAdminState(
+        Order $order,
+        ?string $requestedStatus,
+        ?string $requestedPaymentStatus
+    ): array {
+        $currentStatus = (string) $order->status;
+        $currentPaymentStatus = (string) $order->payment_status;
+        $nextPaymentStatus = $requestedPaymentStatus ?? $currentPaymentStatus;
+
+        $this->assertValidPaymentStatusTransition($currentPaymentStatus, $nextPaymentStatus);
+
+        $nextStatus = $requestedStatus ?? $this->deriveOrderStatusFromPayment($currentStatus, $nextPaymentStatus);
+
+        if (! in_array($nextStatus, self::ALLOWED_ORDER_STATUSES, true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Status pesanan tidak valid.',
+            ]);
+        }
+
+        $this->assertValidOrderStatusTransition($currentStatus, $nextStatus, $nextPaymentStatus);
+        $this->assertOrderAndPaymentStateAreCompatible($nextStatus, $nextPaymentStatus);
+
+        return [$nextStatus, $nextPaymentStatus];
+    }
+
+    private function assertValidPaymentStatusTransition(string $current, string $next): void
+    {
+        $allowedTransitions = [
+            'unpaid' => ['unpaid', 'pending', 'paid', 'failed'],
+            'pending' => ['pending', 'paid', 'failed'],
+            'paid' => ['paid', 'refunded'],
+            'failed' => ['failed'],
+            'refunded' => ['refunded'],
+        ];
+
+        $allowed = $allowedTransitions[$current] ?? [$current];
+
+        if (! in_array($next, $allowed, true)) {
+            throw ValidationException::withMessages([
+                'payment_status' => "Status pembayaran tidak boleh berubah dari {$current} ke {$next}.",
+            ]);
+        }
+    }
+
+    private function assertValidOrderStatusTransition(string $current, string $next, string $nextPaymentStatus): void
+    {
+        if ($current === 'pending' && $next === 'shipped' && $nextPaymentStatus === 'paid') {
+            return;
+        }
+
+        $allowedTransitions = [
+            'pending' => ['pending', 'paid', 'processing', 'cancelled', 'failed'],
+            'paid' => ['paid', 'processing', 'shipped', 'cancelled'],
+            'processing' => ['processing', 'shipped', 'delivered', 'cancelled'],
+            'shipped' => ['shipped', 'delivered', 'cancelled'],
+            'delivered' => ['delivered'],
+            'cancelled' => ['cancelled'],
+            'failed' => ['failed'],
+        ];
+
+        $allowed = $allowedTransitions[$current] ?? [$current];
+
+        if (! in_array($next, $allowed, true)) {
+            throw ValidationException::withMessages([
+                'status' => "Status pesanan tidak boleh berubah dari {$current} ke {$next}.",
+            ]);
+        }
+    }
+
+    private function assertOrderAndPaymentStateAreCompatible(string $orderStatus, string $paymentStatus): void
+    {
+        if (
+            in_array($paymentStatus, ['unpaid', 'pending'], true)
+            && ! in_array($orderStatus, ['pending', 'cancelled', 'failed'], true)
+        ) {
+            throw ValidationException::withMessages([
+                'status' => 'Pesanan yang belum lunas hanya boleh berada di status pending, cancelled, atau failed.',
+            ]);
+        }
+
+        if ($paymentStatus === 'paid' && in_array($orderStatus, ['pending', 'failed', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Pesanan yang sudah dibayar tidak boleh kembali ke status pending, failed, atau cancelled.',
+            ]);
+        }
+
+        if ($paymentStatus === 'failed' && ! in_array($orderStatus, ['failed', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Pembayaran gagal hanya boleh terkait dengan status failed atau cancelled.',
+            ]);
+        }
+
+        if ($paymentStatus === 'refunded' && ! in_array($orderStatus, ['delivered', 'cancelled'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Refund hanya boleh diberikan untuk pesanan delivered atau cancelled.',
+            ]);
+        }
+    }
+
+    private function deriveOrderStatusFromPayment(string $currentStatus, string $nextPaymentStatus): string
+    {
+        return match ($nextPaymentStatus) {
+            'paid' => $currentStatus === 'pending' ? 'paid' : $currentStatus,
+            'failed' => in_array($currentStatus, ['cancelled', 'failed'], true) ? $currentStatus : 'failed',
+            'refunded' => $currentStatus === 'delivered' ? 'delivered' : 'cancelled',
+            default => 'pending',
+        };
+    }
+
+    private function assertShipmentDataIsCompatible(string $orderStatus, ?string $receiptNumber): void
+    {
+        if (in_array($orderStatus, ['shipped', 'delivered'], true) && blank($receiptNumber)) {
+            throw ValidationException::withMessages([
+                'shipping_receipt_number' => 'Nomor resi wajib diisi saat pesanan dikirim atau sudah diterima.',
+            ]);
+        }
+    }
+
+    private function resolveShippedAt(Order $order, string $nextStatus): mixed
+    {
+        if (in_array($nextStatus, ['shipped', 'delivered'], true)) {
+            return $order->shipped_at ?: now();
+        }
+
+        return $order->shipped_at;
+    }
+
+    private function resolveDeliveredAt(Order $order, string $nextStatus): mixed
+    {
+        if ($nextStatus === 'delivered') {
+            return $order->delivered_at ?: now();
+        }
+
+        if ($nextStatus !== 'delivered' && $order->status !== 'delivered') {
+            return null;
+        }
+
+        return $order->delivered_at;
+    }
+
+    private function normalizeOptionalString(?string $value): ?string
+    {
+        $normalized = trim((string) $value);
+
+        return $normalized === '' ? null : $normalized;
+    }
+
+    private function assertGatewayManagedPaymentStatusIsNotOverridden(Order $order, ?string $requestedPaymentStatus): void
+    {
+        if ($requestedPaymentStatus === null || $requestedPaymentStatus === (string) $order->payment_status) {
+            return;
+        }
+
+        $isMidtransManaged = $order->payment_method === 'midtrans'
+            || filled($order->midtrans_order_id)
+            || $order->payments()->where('provider', 'midtrans')->exists();
+
+        if (! $isMidtransManaged) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'payment_status' => 'Status pembayaran Midtrans dikelola otomatis oleh gateway. Gunakan cek status atau webhook, bukan ubah manual dari admin.',
+        ]);
+    }
+
+    private function resolveShippingOption(string $selectedOptionId, float $subtotal, array $destination, array $items): array
     {
         $quote = $this->shippingService->quote($destination, $subtotal, $items);
-        $option = collect($quote['options'] ?? [])
-            ->first(fn (array $item) => (int) ($item['id'] ?? 0) === (int) $shippingRate->id);
+        $option = $this->shippingService->findOption($quote, $selectedOptionId);
 
         if (! $option) {
             throw ValidationException::withMessages([

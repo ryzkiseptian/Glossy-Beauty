@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -27,6 +28,8 @@ protected $fillable = [
     'kecamatan',
     'kelurahan',
     'role',
+    'created_by_user_id',
+    'updated_by_user_id',
 ];
 
     protected $hidden = [
@@ -51,5 +54,15 @@ protected $fillable = [
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'created_by_user_id');
+    }
+
+    public function updater(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'updated_by_user_id');
     }
 }

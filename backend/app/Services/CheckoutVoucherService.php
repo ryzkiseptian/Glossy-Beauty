@@ -28,7 +28,11 @@ class CheckoutVoucherService
 
         if ($subtotal < $minimumSubtotal) {
             throw ValidationException::withMessages([
-                'promo_code' => 'Voucher ini berlaku untuk minimum belanja ' . $this->formatRupiah($minimumSubtotal) . '.',
+                'promo_code' => $this->buildMinimumSubtotalMessage(
+                    $normalizedCode,
+                    $minimumSubtotal,
+                    $subtotal,
+                ),
             ]);
         }
 
@@ -38,7 +42,9 @@ class CheckoutVoucherService
             'description' => $voucher['description'],
             'percent' => $voucher['percent'],
             'minimum_subtotal' => $minimumSubtotal,
-            'discount_amount' => round($subtotal * ($voucher['percent'] / 100), 2),
+            'discount_amount' => $this->roundToWholeRupiah(
+                min($subtotal, $subtotal * ($voucher['percent'] / 100))
+            ),
         ];
     }
 
@@ -94,5 +100,22 @@ class CheckoutVoucherService
     private function formatRupiah(float $amount): string
     {
         return 'Rp ' . number_format($amount, 0, ',', '.');
+    }
+
+    private function roundToWholeRupiah(float $amount): float
+    {
+        return (float) round($amount, 0, PHP_ROUND_HALF_UP);
+    }
+
+    private function buildMinimumSubtotalMessage(string $code, float $minimumSubtotal, float $subtotal): string
+    {
+        $remaining = max(0, $minimumSubtotal - $subtotal);
+
+        return sprintf(
+            'Voucher %s berlaku mulai subtotal produk %s. Tambah %s lagi untuk menggunakannya.',
+            $code,
+            $this->formatRupiah($minimumSubtotal),
+            $this->formatRupiah($remaining),
+        );
     }
 }

@@ -59,8 +59,10 @@ function RangePreset({ active, children, onClick }) {
 
 function CatalogListItem({ produk }) {
   const shades = orderProductShades(produk?.nama_produk, produk?.shades || [])
-  const selectedShade = shades[0] || null
+  const selectedShade = shades.length > 1 ? null : shades[0] || null
   const imageSrc = resolveProductImage(produk, selectedShade)
+  const displayPrice = selectedShade?.harga ?? produk?.harga_mulai ?? produk?.harga ?? 0
+  const showPriceFrom = Boolean(produk?.punya_variasi_harga)
 
   return (
     <Link
@@ -95,8 +97,10 @@ function CatalogListItem({ produk }) {
 
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">Harga</p>
-            <p className="price-display">{formatRp(produk.harga)}</p>
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">
+              {showPriceFrom ? 'Harga mulai' : 'Harga'}
+            </p>
+            <p className="price-display">{formatRp(displayPrice)}</p>
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-full bg-surface-100 px-4 py-2 text-sm font-semibold text-brand-600">
@@ -313,7 +317,7 @@ export default function CatalogPage() {
                       <Input
                         value={search}
                         onChange={(event) => updateCatalogParams({ q: event.target.value })}
-                        placeholder="Cari produk, shade, atau brand favorit..."
+                        placeholder="Cari produk atau brand favorit..."
                         className="pl-11 pr-11"
                       />
                       {search && (
@@ -327,13 +331,13 @@ export default function CatalogPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 rounded-full border border-surface-200 bg-surface-50 p-1">
+                    <div className="flex items-center gap-2 overflow-x-auto rounded-full border border-surface-200 bg-surface-50 p-1">
                       {SORT_OPTIONS.map((option) => (
                         <button
                           key={option.value}
                           type="button"
                           onClick={() => updateCatalogParams({ sort: option.value })}
-                          className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                          className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
                             sort === option.value
                               ? 'bg-white text-brand-600 shadow-[0_10px_20px_rgba(180,84,108,0.12)]'
                               : 'text-ink-700 hover:text-brand-600'

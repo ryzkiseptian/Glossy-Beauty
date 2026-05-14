@@ -7,6 +7,7 @@ use App\Services\MidtransService;
 use App\Services\OrderMailService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -99,7 +100,7 @@ class PaymentController extends Controller
     {
         try {
             $order = $this->resolveOwnedOrderByMidtransId($request, $orderId);
-            $result = $this->midtransService->syncStatus($order->midtrans_order_id);
+            $result = $this->midtransService->syncOrderStatus($order, $request->boolean('force'), $orderId);
             $midtransStatus = $result['midtrans'];
             $order = ($result['order'] ?? $order)->fresh()->load('latestPayment');
 
@@ -120,6 +121,29 @@ class PaymentController extends Controller
                         'latest_payment' => $order->latestPayment,
                     ],
                     'midtrans' => $midtransStatus,
+                ],
+            ]);
+        } catch (RequestException $exception) {
+            if (! $this->midtransService->isMidtransOrderNotFound($exception)) {
+                throw $this->mapMidtransException($exception, 'midtrans_status_sync_failed');
+            }
+
+            $order = $this->resolveOwnedOrderByMidtransId($request, $orderId)->load('latestPayment');
+
+            return response()->json([
+                'message' => 'Sesi pembayaran sebelumnya sudah tidak tersedia. Buka ulang halaman pembayaran untuk membuat sesi Midtrans yang baru.',
+                'data' => [
+                    'order' => [
+                        'id' => $order->id,
+                        'order_number' => $order->order_number,
+                        'midtrans_order_id' => $order->midtrans_order_id,
+                        'total' => $order->total,
+                        'status' => $order->status,
+                        'payment_status' => $order->payment_status,
+                        'latest_payment' => $order->latestPayment,
+                    ],
+                    'midtrans' => null,
+                    'can_reopen_payment' => true,
                 ],
             ]);
         } catch (Throwable $exception) {
@@ -159,7 +183,15 @@ class PaymentController extends Controller
     {
         $user = $request->user();
 
-        $query = Order::query()->where('midtrans_order_id', $midtransOrderId);
+        $query = Order::query()->where(function (Builder $builder) use ($midtransOrderId) {
+            $builder
+                ->where('midtrans_order_id', $midtransOrderId)
+                ->orWhereHas('payments', function (Builder $paymentQuery) use ($midtransOrderId) {
+                    $paymentQuery
+                        ->where('provider', 'midtrans')
+                        ->where('gateway_reference', $midtransOrderId);
+                });
+        });
 
         if (! $user->isAdmin()) {
             $query->where(function (Builder $builder) use ($user) {

@@ -6,8 +6,13 @@ use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\PurchaseOrderItem;
+use App\Models\Supplier;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class ProductController extends Controller
@@ -48,7 +53,27 @@ class ProductController extends Controller
         return [
             'category:id,name,slug',
             'brand:id,name,slug',
-            'variants:id,product_id,shade_name,shade_code,sku,name,slug,image,price,stock,weight_grams,length_cm,width_cm,height_cm,sort_order,is_active',
+            'primarySupplier:id,name,code',
+            'variants:id,product_id,primary_supplier_id,shade_name,shade_code,sku,name,slug,image,price,stock,weight_grams,length_cm,width_cm,height_cm,sort_order,is_active',
+            'variants.primarySupplier:id,name,code',
+        ];
+    }
+
+    private function publicProductRelations(): array
+    {
+        return [
+            'category:id,name,slug',
+            'brand:id,name,slug',
+            'variants:id,product_id,shade_name,shade_code,sku,name,slug,image,price,stock,sort_order,is_active',
+        ];
+    }
+
+    private function adminProductRelations(): array
+    {
+        return [
+            ...$this->productRelations(),
+            'creator:id,name',
+            'updater:id,name',
         ];
     }
 
@@ -57,6 +82,180 @@ class ProductController extends Controller
         return [
             'allVariants as all_variants_count',
             'variants as active_variants_count',
+            'allVariants as all_variants_with_supplier_count' => fn ($query) => $query->whereNotNull('primary_supplier_id'),
+        ];
+    }
+
+    private function publicProductCountRelations(): array
+    {
+        return [
+            'allVariants as all_variants_count',
+        ];
+    }
+
+    private function collectProductHistoryFlags(Collection $products): array
+    {
+        $productIds = $products->pluck('id')->filter()->map(fn ($id) => (int) $id)->values();
+
+        if ($productIds->isEmpty()) {
+            return [
+                'purchase_product_ids' => [],
+                'cost_basis_product_ids' => [],
+            ];
+        }
+
+        $variantProductMap = ProductVariant::query()
+            ->whereIn('product_id', $productIds)
+            ->pluck('product_id', 'id');
+
+        $variantIds = $variantProductMap->keys();
+
+        $directPurchaseProductIds = PurchaseOrderItem::query()
+            ->where('qty_received', '>', 0)
+            ->whereIn('product_id', $productIds)
+            ->pluck('product_id')
+            ->map(fn ($id) => (int) $id);
+
+        $variantPurchaseProductIds = $variantIds->isEmpty()
+            ? collect()
+            : PurchaseOrderItem::query()
+                ->where('qty_received', '>', 0)
+                ->whereIn('product_variant_id', $variantIds)
+                ->pluck('product_variant_id')
+                ->map(fn ($variantId) => (int) ($variantProductMap[(int) $variantId] ?? 0))
+                ->filter();
+
+        $directCostBasisProductIds = OrderItem::query()
+            ->whereNotNull('cost_basis_unit')
+            ->whereIn('product_id', $productIds)
+            ->pluck('product_id')
+            ->map(fn ($id) => (int) $id);
+
+        $variantCostBasisProductIds = $variantIds->isEmpty()
+            ? collect()
+            : OrderItem::query()
+                ->whereNotNull('cost_basis_unit')
+                ->whereIn('product_variant_id', $variantIds)
+                ->pluck('product_variant_id')
+                ->map(fn ($variantId) => (int) ($variantProductMap[(int) $variantId] ?? 0))
+                ->filter();
+
+        return [
+            'purchase_product_ids' => $directPurchaseProductIds
+                ->merge($variantPurchaseProductIds)
+                ->unique()
+                ->values()
+                ->all(),
+            'cost_basis_product_ids' => $directCostBasisProductIds
+                ->merge($variantCostBasisProductIds)
+                ->unique()
+                ->values()
+                ->all(),
+        ];
+    }
+
+    private function summarizeOperationalMetrics(Collection $products, array $historyFlags): array
+    {
+        return $products->reduce(function (array $carry, Product $product) use ($historyFlags) {
+            $allVariantsCount = (int) ($product->all_variants_count ?? 0);
+            $variantsWithSupplierCount = (int) ($product->all_variants_with_supplier_count ?? 0);
+            $hasDirectSupplier = ! empty($product->primary_supplier_id);
+            $hasEffectiveSupplierAssignment = $hasDirectSupplier || $variantsWithSupplierCount > 0;
+            $effectiveVariantCoverageCount = $hasDirectSupplier ? $allVariantsCount : $variantsWithSupplierCount;
+            $hasPurchaseHistory = in_array((int) $product->id, $historyFlags['purchase_product_ids'] ?? [], true);
+            $hasCostBasisHistory = in_array((int) $product->id, $historyFlags['cost_basis_product_ids'] ?? [], true);
+            $isReadyForOperations = $product->is_active && $hasEffectiveSupplierAssignment && $hasPurchaseHistory;
+
+            $carry['active_products'] += $product->is_active ? 1 : 0;
+            $carry['products_missing_supplier'] += $hasEffectiveSupplierAssignment ? 0 : 1;
+            $carry['variants_missing_supplier'] += max(0, $allVariantsCount - $effectiveVariantCoverageCount);
+            $carry['products_with_purchase_history'] += $hasPurchaseHistory ? 1 : 0;
+            $carry['products_with_cost_basis'] += $hasCostBasisHistory ? 1 : 0;
+            $carry['products_ready_for_operations'] += $isReadyForOperations ? 1 : 0;
+            $carry['products_needing_review'] += ($product->is_active && ! $isReadyForOperations) ? 1 : 0;
+
+            return $carry;
+        }, [
+            'active_products' => 0,
+            'products_missing_supplier' => 0,
+            'variants_missing_supplier' => 0,
+            'products_with_purchase_history' => 0,
+            'products_with_cost_basis' => 0,
+            'products_ready_for_operations' => 0,
+            'products_needing_review' => 0,
+        ]);
+    }
+
+    private function catalogAuditSummary(): array
+    {
+        $products = Product::query()
+            ->withCount($this->productCountRelations())
+            ->get(['id', 'is_active', 'primary_supplier_id']);
+
+        $summary = $this->summarizeOperationalMetrics(
+            $products,
+            $this->collectProductHistoryFlags($products)
+        );
+
+        return [
+            'total_products' => $products->count(),
+            'active_products' => $summary['active_products'],
+            'total_variants' => ProductVariant::query()->count(),
+            'total_suppliers' => Supplier::query()->count(),
+            'products_missing_supplier' => $summary['products_missing_supplier'],
+            'variants_missing_supplier' => $summary['variants_missing_supplier'],
+            'products_with_purchase_history' => $summary['products_with_purchase_history'],
+            'products_with_cost_basis' => $summary['products_with_cost_basis'],
+            'products_ready_for_operations' => $summary['products_ready_for_operations'],
+            'products_needing_review' => $summary['products_needing_review'],
+        ];
+    }
+
+    private function serializeAdminProduct(Product $product, array $historyFlags): array
+    {
+        $allVariantsCount = (int) ($product->all_variants_count ?? 0);
+        $variantsWithSupplierCount = (int) ($product->all_variants_with_supplier_count ?? 0);
+        $variantsMissingSupplierCount = max(0, $allVariantsCount - $variantsWithSupplierCount);
+        $hasDirectSupplier = ! empty($product->primary_supplier_id);
+        $hasEffectiveSupplierAssignment = $hasDirectSupplier || $variantsWithSupplierCount > 0;
+        $hasPurchaseHistory = in_array((int) $product->id, $historyFlags['purchase_product_ids'] ?? [], true);
+        $hasCostBasisHistory = in_array((int) $product->id, $historyFlags['cost_basis_product_ids'] ?? [], true);
+
+        $operationalWarnings = [];
+
+        if (! $hasEffectiveSupplierAssignment) {
+            $operationalWarnings[] = 'Supplier utama belum dikaitkan.';
+        }
+
+        if (! $hasPurchaseHistory) {
+            $operationalWarnings[] = 'Belum ada histori barang masuk dari purchase order.';
+        }
+
+        if ($hasPurchaseHistory && ! $hasCostBasisHistory) {
+            $operationalWarnings[] = 'Belum ada order committed yang membentuk snapshot HPP.';
+        }
+
+        if ($allVariantsCount > 0 && (int) $product->stock > 0) {
+            $operationalWarnings[] = 'Stok dasar produk masih terisi, tetapi stok jual pelanggan dibaca dari total shade aktif.';
+        }
+
+        $operationalStatus = ! $product->is_active
+            ? 'inactive'
+            : (! $hasEffectiveSupplierAssignment
+                ? 'needs_supplier'
+                : (! $hasPurchaseHistory ? 'needs_purchase_history' : 'ready'));
+
+        return [
+            ...$product->toArray(),
+            'has_direct_supplier' => $hasDirectSupplier,
+            'has_effective_supplier_assignment' => $hasEffectiveSupplierAssignment,
+            'variants_with_supplier_count' => $variantsWithSupplierCount,
+            'variants_missing_supplier_count' => $variantsMissingSupplierCount,
+            'variants_inheriting_product_supplier_count' => $hasDirectSupplier ? $variantsMissingSupplierCount : 0,
+            'has_purchase_history' => $hasPurchaseHistory,
+            'has_cost_basis_history' => $hasCostBasisHistory,
+            'operational_status' => $operationalStatus,
+            'operational_warnings' => $operationalWarnings,
         ];
     }
 
@@ -90,8 +289,8 @@ class ProductController extends Controller
     public function index(Request $request)
     {
         $query = Product::query()
-            ->with($this->productRelations())
-            ->withCount($this->productCountRelations())
+            ->with($this->publicProductRelations())
+            ->withCount($this->publicProductCountRelations())
             ->where('is_active', true);
 
         if ($request->filled('category')) {
@@ -169,7 +368,7 @@ class ProductController extends Controller
     public function adminIndex(Request $request)
     {
         $query = Product::query()
-            ->with($this->productRelations())
+            ->with($this->adminProductRelations())
             ->withCount($this->productCountRelations());
 
         if ($request->filled('status')) {
@@ -213,7 +412,13 @@ class ProductController extends Controller
 
         $perPage = max(1, min((int) $request->input('per_page', 12), 50));
 
-        return response()->json($query->paginate($perPage));
+        $paginator = $query->paginate($perPage);
+        $historyFlags = $this->collectProductHistoryFlags($paginator->getCollection());
+        $paginator->setCollection(
+            $paginator->getCollection()->map(fn (Product $product) => $this->serializeAdminProduct($product, $historyFlags))
+        );
+
+        return response()->json($paginator);
     }
 
     public function options()
@@ -225,15 +430,20 @@ class ProductController extends Controller
             'brands' => Brand::query()
                 ->orderBy('name')
                 ->get(['id', 'name', 'slug']),
+            'suppliers' => Supplier::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code', 'contact_person', 'city', 'province']),
             'pricing' => $this->pricingRules(),
+            'catalog_audit' => $this->catalogAuditSummary(),
         ]);
     }
 
     public function show(string $product)
     {
         $query = Product::query()
-            ->with($this->productRelations())
-            ->withCount($this->productCountRelations())
+            ->with($this->publicProductRelations())
+            ->withCount($this->publicProductCountRelations())
             ->where('is_active', true);
 
         $item = is_numeric($product)
@@ -247,11 +457,18 @@ class ProductController extends Controller
     {
         $data = $this->applyGeneratedFields($request->validated());
         $product = Product::create($data);
+        $product->forceFill([
+            'created_by_user_id' => $request->user()?->id,
+            'updated_by_user_id' => $request->user()?->id,
+        ])->save();
 
         return response()->json(
-            $product
-                ->load($this->productRelations())
-                ->loadCount($this->productCountRelations()),
+            $this->serializeAdminProduct(
+                $product
+                    ->load($this->adminProductRelations())
+                    ->loadCount($this->productCountRelations()),
+                $this->collectProductHistoryFlags(collect([$product]))
+            ),
             201
         );
     }
@@ -261,13 +478,17 @@ class ProductController extends Controller
         $product = Product::findOrFail($id);
 
         $data = $this->applyGeneratedFields($request->validated(), $product);
+        $data['updated_by_user_id'] = $request->user()?->id;
 
         $product->update($data);
 
         return response()->json(
-            $product
-                ->load($this->productRelations())
-                ->loadCount($this->productCountRelations())
+            $this->serializeAdminProduct(
+                $product
+                    ->load($this->adminProductRelations())
+                    ->loadCount($this->productCountRelations()),
+                $this->collectProductHistoryFlags(collect([$product]))
+            )
         );
     }
 

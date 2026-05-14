@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\AuthOtpMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -40,6 +41,49 @@ class AuthOtpFlowTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => 'otp@example.com',
             'email_verified_at' => null,
+        ]);
+    }
+
+    public function test_register_duplicate_email_uses_generic_message(): void
+    {
+        User::factory()->create([
+            'email' => 'otp@example.com',
+        ]);
+
+        $this->postJson('/api/register', [
+            'name' => 'OTP Tester',
+            'email' => 'otp@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Email tidak bisa digunakan. Silakan login atau gunakan email lain.');
+    }
+
+    public function test_register_rolls_back_pending_user_when_otp_delivery_fails(): void
+    {
+        Mail::shouldReceive('to')
+            ->once()
+            ->andReturn(new class {
+                public function queue($mailable): void
+                {
+                    if (! $mailable instanceof AuthOtpMail) {
+                        throw new \RuntimeException('Unexpected mailable instance.');
+                    }
+
+                    throw new \RuntimeException('SMTP unavailable');
+                }
+            });
+
+        $this->postJson('/api/register', [
+            'name' => 'OTP Tester',
+            'email' => 'otp-failed@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])->assertStatus(500);
+
+        $this->assertDatabaseMissing('users', [
+            'email' => 'otp-failed@example.com',
         ]);
     }
 
@@ -285,6 +329,16 @@ class AuthOtpFlowTest extends TestCase
             ->assertJsonPath('step', 'otp_required')
             ->assertJsonPath('intent', 'register')
             ->assertJsonPath('message', 'Akun belum selesai diverifikasi. Kode OTP aktivasi sudah dikirim ulang.');
+    }
+
+    public function test_login_uses_generic_error_for_unknown_email(): void
+    {
+        $this->postJson('/api/login', [
+            'email' => 'tidak-ada@example.com',
+            'password' => 'password123',
+        ])
+            ->assertStatus(401)
+            ->assertJsonPath('message', 'Email, password, atau metode login tidak valid.');
     }
 
     public function test_logout_only_revokes_current_access_token(): void

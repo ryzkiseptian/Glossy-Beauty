@@ -159,6 +159,15 @@
     @apply rounded-lg border border-surface-200 bg-white px-4 py-3;
   }
 
+  .admin-stat-box-emphasis {
+    @apply relative overflow-hidden rounded-xl border border-surface-200 bg-white px-4 py-4 shadow-sm;
+  }
+
+  .admin-stat-box-emphasis::after {
+    content: '';
+    @apply absolute inset-x-0 top-0 h-1 bg-brand-300;
+  }
+
   .admin-stat-label {
     @apply text-xs font-medium uppercase tracking-[0.12em] text-ink-500;
   }
@@ -197,6 +206,62 @@
 
   .admin-table-body {
     @apply divide-y divide-surface-200;
+  }
+
+  .admin-table-row {
+    @apply grid gap-4 px-4 py-4 transition hover:bg-surface-50/65;
+  }
+
+  .admin-table-cell {
+    @apply min-w-0 space-y-1.5;
+  }
+
+  .admin-table-actions {
+    @apply flex flex-wrap items-start gap-2;
+  }
+
+  .admin-table-description {
+    @apply line-clamp-3 break-words text-sm leading-6 text-ink-600;
+  }
+
+  .admin-table-meta {
+    @apply text-sm font-medium text-ink-700;
+  }
+
+  .admin-audit-meta {
+    @apply space-y-1;
+  }
+
+  .admin-audit-actor {
+    @apply text-xs leading-5 text-ink-500;
+  }
+
+  .admin-table-summary {
+    @apply space-y-1.5 text-sm leading-6 text-ink-600;
+  }
+
+  .admin-table-summary strong {
+    @apply font-semibold text-ink-900;
+  }
+
+  .admin-editor-panel {
+    @apply h-fit xl:sticky xl:top-24;
+  }
+
+  .admin-activity-list {
+    @apply divide-y divide-surface-200;
+  }
+
+  .admin-activity-row {
+    @apply flex flex-col gap-3 px-4 py-4 transition hover:bg-surface-50/65 sm:flex-row sm:items-start sm:justify-between;
+  }
+
+  .admin-activity-meta {
+    @apply text-xs leading-5 text-ink-500;
+  }
+
+  .admin-quick-actions {
+    @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-4;
   }
 
   .admin-row-title {

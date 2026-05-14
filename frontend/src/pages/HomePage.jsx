@@ -5,7 +5,7 @@ import { Autoplay, Pagination } from 'swiper/modules'
 import { ArrowRight, CheckCircle2, ShieldCheck, Truck } from 'lucide-react'
 import 'swiper/css'
 import 'swiper/css/pagination'
-import { getProduk, getProdukBaru, getProdukUnggulan } from '../services/produk'
+import { getProduk, getProdukBaru } from '../services/produk'
 import ProductGrid from '../components/product/ProductGrid'
 import Button from '../components/ui/Button'
 import PageContainer from '../components/ui/PageContainer'
@@ -82,12 +82,6 @@ function SkeletonBlock({ className = '' }) {
 }
 
 export default function HomePage() {
-  const { data: featuredProducts = [], isLoading: isFeaturedLoading } = useQuery({
-    queryKey: ['produk-unggulan'],
-    queryFn: getProdukUnggulan,
-    staleTime: 1000 * 60 * 5,
-  })
-
   const { data: newestProducts = [], isLoading: isNewestLoading } = useQuery({
     queryKey: ['produk-baru'],
     queryFn: getProdukBaru,
@@ -101,6 +95,7 @@ export default function HomePage() {
   })
 
   const favoriteProducts = favoriteCollection?.data || []
+  const featuredProducts = newestProducts
 
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#fcf8f7_0%,#fffdfc_32%,#f3ecea_100%)] pb-16">
@@ -212,7 +207,7 @@ export default function HomePage() {
           />
 
           <div className="mt-6">
-            {isFeaturedLoading ? (
+            {isNewestLoading ? (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 {Array.from({ length: 4 }).map((_, index) => (
                   <SkeletonBlock key={index} className="h-[24rem]" />

@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCartStore } from '../store/cartStore'
+import { validateCartItems } from '../services/checkout'
 import toast from 'react-hot-toast'
 import PageContainer from '../components/ui/PageContainer'
 import Button from '../components/ui/Button'
@@ -21,14 +23,84 @@ const toCartShade = (item) => (
     : null
 )
 
+const buildCartSignature = (items) => JSON.stringify(
+  (items || []).map((item) => ({
+    id_produk: item.id_produk,
+    id_shade: item.id_shade,
+    jumlah: item.jumlah,
+    harga: item.harga,
+    stok_tersedia: item.stok_tersedia,
+  }))
+)
+
 export default function CartPage() {
   const items = useCartStore((state) => state.items)
   const removeItem = useCartStore((state) => state.removeItem)
+  const replaceItems = useCartStore((state) => state.replaceItems)
   const updateQty = useCartStore((state) => state.updateQty)
   const getTotal = useCartStore((state) => state.getTotal)
   const navigate = useNavigate()
+  const [validatingCart, setValidatingCart] = useState(false)
+  const lastValidatedSignatureRef = useRef('')
 
   const total = getTotal()
+
+  useEffect(() => {
+    if (items.length === 0) {
+      lastValidatedSignatureRef.current = ''
+      setValidatingCart(false)
+      return
+    }
+
+    const currentSignature = buildCartSignature(items)
+
+    if (currentSignature === lastValidatedSignatureRef.current) {
+      return
+    }
+
+    let cancelled = false
+
+    const syncCart = async () => {
+      setValidatingCart(true)
+
+      try {
+        const result = await validateCartItems(items)
+
+        if (cancelled) return
+
+        const validatedSignature = buildCartSignature(result.items)
+
+        if (validatedSignature !== currentSignature) {
+          replaceItems(result.items)
+          lastValidatedSignatureRef.current = validatedSignature
+
+          if (result.items.length === 0) {
+            toast.error('Keranjang diperbarui karena item yang dipilih sudah tidak tersedia.')
+          } else {
+            toast('Keranjang disesuaikan dengan stok dan harga terbaru.')
+          }
+
+          return
+        }
+
+        lastValidatedSignatureRef.current = currentSignature
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(error.response?.data?.message || 'Keranjang belum bisa disinkronkan sekarang.')
+        }
+      } finally {
+        if (!cancelled) {
+          setValidatingCart(false)
+        }
+      }
+    }
+
+    syncCart()
+
+    return () => {
+      cancelled = true
+    }
+  }, [items, replaceItems])
 
   if (items.length === 0) {
     return (
@@ -70,8 +142,8 @@ export default function CartPage() {
               </p>
             </div>
 
-            <Badge variant="success" className="px-4 py-2 text-sm">
-              Ongkir final dihitung saat checkout
+            <Badge variant="success" className="px-4 py-2 text-sm max-sm:w-full max-sm:justify-center">
+              {validatingCart ? 'Menyelaraskan stok terbaru...' : 'Ongkir final dihitung saat checkout'}
             </Badge>
           </div>
 
@@ -103,7 +175,7 @@ export default function CartPage() {
                       <Link to={`/produk/${item.slug}`} className="mt-3 block text-lg font-bold text-ink-900 transition hover:text-brand-600">
                         {item.nama_produk}
                       </Link>
-                      <p className="price-display mt-3 text-[2rem]">{formatRp(item.harga)}</p>
+                      <p className="price-display mt-3 break-words text-[1.8rem] sm:text-[2rem]">{formatRp(item.harga)}</p>
 
                       <div className="mt-4 flex flex-wrap items-center gap-3">
                         <div className="inline-flex items-center overflow-hidden rounded-full border border-surface-200 bg-white">
@@ -138,10 +210,10 @@ export default function CartPage() {
                       </div>
                     </div>
 
-                    <div className="flex min-w-[8rem] flex-col items-end justify-between">
-                      <div className="text-right">
+                    <div className="flex min-w-[8rem] flex-col justify-between sm:items-end">
+                      <div className="text-left sm:text-right">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">Subtotal</p>
-                        <p className="mt-2 font-display text-2xl font-bold text-ink-900">
+                        <p className="mt-2 break-words font-display text-2xl font-bold text-ink-900">
                           {formatRp(item.harga * item.jumlah)}
                         </p>
                       </div>
@@ -165,10 +237,10 @@ export default function CartPage() {
               </div>
 
               <div className="mt-4 rounded-[1.5rem] bg-[linear-gradient(135deg,rgba(248,242,243,0.95),rgba(255,255,255,0.98))] p-5">
-                <div className="flex items-end justify-between gap-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-500">Subtotal sementara</p>
-                    <p className="price-display mt-2">
+                    <p className="price-display mt-2 break-words">
                       {formatRp(total)}
                     </p>
                   </div>
@@ -180,9 +252,10 @@ export default function CartPage() {
                 size="lg"
                 className="mt-6 w-full"
                 iconRight={<ChevronRight size={16} />}
-                >
-                  Lanjut ke checkout
-                </Button>
+                disabled={validatingCart}
+              >
+                {validatingCart ? 'Menyelaraskan keranjang...' : 'Lanjut ke checkout'}
+              </Button>
 
               <Button
                 as={Link}
@@ -192,7 +265,7 @@ export default function CartPage() {
                 className="mt-3 w-full"
                 iconLeft={<ShoppingBag size={16} />}
               >
-                    Lanjut belanja
+                Lanjut belanja
               </Button>
             </aside>
           </div>
@@ -204,9 +277,9 @@ export default function CartPage() {
 
 function SummaryRow({ label, value, valueClassName = '' }) {
   return (
-    <div className="flex items-center justify-between gap-3 text-sm">
+    <div className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <span className="text-ink-600">{label}</span>
-      <span className={`font-semibold text-ink-900 ${valueClassName}`.trim()}>
+      <span className={`break-words font-semibold text-ink-900 sm:text-right ${valueClassName}`.trim()}>
         {value}
       </span>
     </div>

@@ -60,8 +60,21 @@ function resolvePaymentLabels(order) {
   return { gateway, channel }
 }
 
+function mapVoucherPreview(voucher) {
+  if (!voucher) return null
+
+  return {
+    code: voucher.code || '',
+    nama_voucher: voucher.nama_voucher || voucher.name || '',
+    deskripsi: voucher.deskripsi || voucher.description || '',
+    persentase: Number(voucher.persentase ?? voucher.percent ?? 0),
+    minimum_subtotal: Number(voucher.minimum_subtotal ?? 0),
+    diskon: Number(voucher.diskon ?? voucher.discount_amount ?? 0),
+  }
+}
+
 // ── Helper: mapping field order backend → frontend ─────────────
-function mapOrder(o) {
+export function mapOrder(o) {
   if (!o) return null
   const paymentLabels = resolvePaymentLabels(o)
 
@@ -77,6 +90,7 @@ function mapOrder(o) {
     email_customer: o.customer_email,
     telp_customer:  o.customer_phone,
     alamat_kirim:   o.shipping_address,
+    provinsi_kirim: o.shipping_province || '',
     kota_kirim:     o.shipping_city || '',
     kecamatan_kirim: o.shipping_district || '',
     kelurahan_kirim: o.shipping_subdistrict || '',
@@ -86,6 +100,10 @@ function mapOrder(o) {
     subtotal:       Number(o.subtotal || 0),
     ongkir:         Number(o.shipping_cost || 0),
     diskon:         Number(o.discount_amount || 0),
+    payment_gateway_fee: Number(o.payment_gateway_fee || 0),
+    shipping_subsidy_cost: Number(o.shipping_subsidy_cost || 0),
+    packaging_cost: Number(o.packaging_cost || 0),
+    other_operational_cost: Number(o.other_operational_cost || 0),
     total_harga:    Number(o.total || 0),
 
     // Lainnya
@@ -94,6 +112,8 @@ function mapOrder(o) {
     channel_pembayaran: paymentLabels.channel,
     kurir:          o.shipping_method || '-',
     layanan_kurir:  o.shipping_service || '',
+    no_resi:        o.shipping_receipt_number || '',
+    tracking_url:   o.shipping_tracking_url || '',
     kode_promo:     o.promo_code,
     catatan:        o.notes,
 
@@ -103,6 +123,10 @@ function mapOrder(o) {
     // Tanggal
     CreatedDate:    o.created_at,
     UpdatedDate:    o.updated_at,
+    created_by_name: o.created_by_name || o.creator?.name || '',
+    updated_by_name: o.updated_by_name || o.updater?.name || '',
+    shipped_at:     o.shipped_at || null,
+    delivered_at:   o.delivered_at || null,
     pembayaran_terakhir: o.latestPayment || null,
 
     _raw: o,
@@ -110,6 +134,12 @@ function mapOrder(o) {
 }
 
 function mapOrderItem(item) {
+  const product = item.product || null
+  const variant = item.variant || null
+  const effectiveImage = variant?.image || product?.image || null
+  const effectiveStock = Number(variant?.stock ?? product?.stock ?? 0)
+  const effectivePrice = Number(variant?.price ?? product?.price ?? item.price ?? 0)
+
   return {
     id:           item.id,
     id_produk:    item.product_id,
@@ -119,10 +149,25 @@ function mapOrderItem(item) {
     harga:        Number(item.price),
     jumlah:       item.quantity,
     subtotal:     Number(item.subtotal),
+    slug:         variant?.slug || product?.slug || null,
+    stok_tersedia: effectiveStock,
+    harga_sekarang: effectivePrice,
+    foto:         effectiveImage,
+    shade:        variant ? {
+      id_shade: variant.id,
+      nama_shade: variant.shade_name,
+      harga: effectivePrice,
+      stok: effectiveStock,
+      foto_utama: effectiveImage,
+      slug: variant.slug || null,
+    } : null,
     produk:       item.product ? {
       nama_produk: item.product.name,
       foto_utama:  item.product.image,
       foto_url:    item.product.image_url,
+      slug:        item.product.slug || null,
+      stok:        Number(item.product.stock ?? 0),
+      harga:       Number(item.product.price ?? item.price ?? 0),
     } : null,
   }
 }
@@ -152,8 +197,13 @@ export async function getDetailPesanan(kodeOrId) {
 
 export async function getShippingQuote(payload) {
   const res = await api.post('/shipping/quote', {
+    province_id: payload.provinceId,
+    province: payload.province,
+    city_id: payload.cityId,
     city: payload.city,
+    district_id: payload.districtId,
     district: payload.district,
+    subdistrict_id: payload.subdistrictId,
     subdistrict: payload.subdistrict,
     postal_code: payload.postalCode ?? null,
     subtotal: payload.subtotal ?? 0,
@@ -165,10 +215,47 @@ export async function getShippingQuote(payload) {
   })
 
   return {
-    zone: res.data?.zone || null,
-    locality: res.data?.locality || null,
+    destination: res.data?.destination || null,
+    origin: res.data?.origin || null,
     package: res.data?.package || null,
     options: Array.isArray(res.data?.options) ? res.data.options : [],
+  }
+}
+
+export async function getShippingProvinces() {
+  const res = await api.get('/shipping/locations/provinces')
+  return Array.isArray(res.data?.data) ? res.data.data : []
+}
+
+export async function getShippingCities(provinceId) {
+  const res = await api.get(`/shipping/locations/cities/${provinceId}`)
+  return Array.isArray(res.data?.data) ? res.data.data : []
+}
+
+export async function getShippingDistricts(cityId) {
+  const res = await api.get(`/shipping/locations/districts/${cityId}`)
+  return Array.isArray(res.data?.data) ? res.data.data : []
+}
+
+export async function getShippingSubdistricts(districtId) {
+  const res = await api.get(`/shipping/locations/subdistricts/${districtId}`)
+  return Array.isArray(res.data?.data) ? res.data.data : []
+}
+
+export async function validateCartItems(items) {
+  const res = await api.post('/cart/validate', {
+    items: (items || []).map((item) => ({
+      product_id: item.product_id ?? item.id_produk,
+      variant_id: item.variant_id ?? item.id_shade ?? null,
+      quantity: item.quantity ?? item.jumlah ?? 1,
+    })),
+  })
+
+  return res.data?.data || {
+    items: [],
+    issues: [],
+    changed: false,
+    can_checkout: true,
   }
 }
 
@@ -181,6 +268,7 @@ function normalizeCheckoutPayload(cartItemsOrPayload, maybeFormData) {
       formData.kelurahan || null,
       formData.kecamatan || null,
       formData.kota,
+      formData.provinsi || null,
       formData.kode_pos ? `Kode Pos ${formData.kode_pos}` : null,
     ].filter(Boolean).join(', ')
 
@@ -189,9 +277,14 @@ function normalizeCheckoutPayload(cartItemsOrPayload, maybeFormData) {
       customer_email: formData.email,
       customer_phone: formData.telp || null,
       shipping_address: shippingAddress,
+      shipping_province: formData.provinsi || null,
+      shipping_province_id: formData.province_id || null,
       shipping_city: formData.kota || null,
+      shipping_city_id: formData.city_id || null,
       shipping_district: formData.kecamatan || null,
+      shipping_district_id: formData.district_id || null,
       shipping_subdistrict: formData.kelurahan || null,
+      shipping_subdistrict_id: formData.subdistrict_id || null,
       shipping_postal_code: formData.kode_pos || null,
       payment_method: formData.metode_bayar,
       shipping_method: formData.kurir || null,
@@ -214,6 +307,7 @@ function normalizeCheckoutPayload(cartItemsOrPayload, maybeFormData) {
     payload.kelurahan || null,
     payload.kecamatan || null,
     payload.kota || null,
+    payload.provinsi || payload.shipping_province || null,
     payload.kode_pos ? `Kode Pos ${payload.kode_pos}` : null,
   ].filter(Boolean).join(', ')
 
@@ -222,9 +316,14 @@ function normalizeCheckoutPayload(cartItemsOrPayload, maybeFormData) {
     customer_email: payload.customer_email || payload.email || null,
     customer_phone: payload.customer_phone || payload.telp || payload.no_hp_penerima || null,
     shipping_address: shippingAddress,
+    shipping_province: payload.shipping_province || payload.provinsi || null,
+    shipping_province_id: payload.shipping_province_id || payload.province_id || null,
     shipping_city: payload.shipping_city || payload.kota || null,
+    shipping_city_id: payload.shipping_city_id || payload.city_id || null,
     shipping_district: payload.shipping_district || payload.kecamatan || null,
+    shipping_district_id: payload.shipping_district_id || payload.district_id || null,
     shipping_subdistrict: payload.shipping_subdistrict || payload.kelurahan || null,
+    shipping_subdistrict_id: payload.shipping_subdistrict_id || payload.subdistrict_id || null,
     shipping_postal_code: payload.shipping_postal_code || payload.kode_pos || null,
     payment_method: payload.payment_method || payload.metode_bayar || null,
     shipping_method: payload.shipping_method || payload.kurir || null,
@@ -260,8 +359,10 @@ export async function createMidtransPayment(orderId) {
   return res.data?.data || {}
 }
 
-export async function getMidtransPaymentStatus(orderId) {
-  const res = await api.get(`/payment/status/${encodeURIComponent(orderId)}`)
+export async function getMidtransPaymentStatus(orderId, options = {}) {
+  const res = await api.get(`/payment/status/${encodeURIComponent(orderId)}`, {
+    params: options.force ? { force: 1 } : undefined,
+  })
   return res.data?.data || {}
 }
 
@@ -289,5 +390,5 @@ export async function applyVoucher(code, subtotal) {
     subtotal,
   })
 
-  return res.data?.data || {}
+  return mapVoucherPreview(res.data?.data || {})
 }

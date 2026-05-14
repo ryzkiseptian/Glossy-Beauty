@@ -56,12 +56,12 @@ const resolveExplicitImage = (source) => {
 }
 
 export const resolveProductImageCandidates = (product, selectedShade = null) => dedupe([
-  buildLocalImagePath(getMappedShadeImage(product?.nama_produk, selectedShade?.nama_shade)),
-  buildLocalImagePath(getMappedProductImage(product?.nama_produk)),
   resolveExplicitImage(selectedShade?.foto_url),
   resolveExplicitImage(product?.foto_url),
   resolveExplicitImage(selectedShade?.foto_utama),
   resolveExplicitImage(product?.foto_utama),
+  buildLocalImagePath(getMappedShadeImage(product?.nama_produk, selectedShade?.nama_shade)),
+  buildLocalImagePath(getMappedProductImage(product?.nama_produk)),
   FALLBACK_PRODUCT_IMAGE,
 ])
 

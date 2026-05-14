@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (! $this->shouldSeedBootstrapCatalog()) {
+            return;
+        }
+
         $now = now();
 
         $categories = [
@@ -115,5 +119,10 @@ return new class extends Migration
         DB::table('products')->truncate();
         DB::table('brands')->truncate();
         DB::table('categories')->truncate();
+    }
+
+    private function shouldSeedBootstrapCatalog(): bool
+    {
+        return app()->environment(['local', 'testing']);
     }
 };

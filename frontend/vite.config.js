@@ -13,6 +13,38 @@ export default defineConfig({
     tailwindcss(),
   ],
 
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) {
+            return
+          }
+
+          if (id.includes('react') || id.includes('scheduler')) {
+            return 'react-vendor'
+          }
+
+          if (id.includes('@tanstack/react-query')) {
+            return 'query-vendor'
+          }
+
+          if (id.includes('react-router')) {
+            return 'router-vendor'
+          }
+
+          if (id.includes('swiper')) {
+            return 'swiper-vendor'
+          }
+
+          if (id.includes('lucide-react')) {
+            return 'icons-vendor'
+          }
+        },
+      },
+    },
+  },
+
   server: {
     port: 5173,
 
