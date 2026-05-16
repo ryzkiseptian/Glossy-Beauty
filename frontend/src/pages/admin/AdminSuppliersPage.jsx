@@ -14,14 +14,20 @@ import {
   ADMIN_BUTTON_CLASS,
   ADMIN_SELECT_CLASS,
   AdminAuditMeta,
+  AdminFormActions,
+  AdminChoiceButton,
   AdminEmptyState,
   AdminFormField,
+  AdminNote,
   AdminPageHeader,
   AdminPagination,
   AdminPanel,
+  AdminReadonlyField,
   AdminSearchField,
   AdminSectionHeader,
   AdminStatCard,
+  AdminStatusBadge,
+  AdminTableActionButton,
 } from '../../components/admin/AdminPrimitives'
 import { cn } from '../../utils/cn'
 
@@ -93,6 +99,10 @@ export default function AdminSuppliersPage() {
   })
 
   const suppliers = useMemo(() => data?.data || [], [data?.data])
+  const selectedSupplier = useMemo(
+    () => suppliers.find((item) => item.id === editingId) || null,
+    [editingId, suppliers]
+  )
   const total = data?.total || 0
   const activeCount = suppliers.filter((item) => item.is_active).length
   const movementLinkedCount = suppliers.filter((item) => item.inventory_movements_count > 0).length
@@ -210,7 +220,7 @@ export default function AdminSuppliersPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto xl:justify-self-end`}
+                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto`}
                 iconLeft={<RefreshCcw size={14} />}
                 onClick={() => queryClient.invalidateQueries({ queryKey: ['admin-suppliers'] })}
               >
@@ -233,16 +243,12 @@ export default function AdminSuppliersPage() {
 
           <div className="px-4 py-4">
             <div className="admin-table-shell">
-              <div className="admin-table-head md:grid-cols-[0.9fr_1fr_0.95fr_0.9fr_1fr_1fr_0.85fr_0.85fr_1fr]">
+              <div className="admin-table-head xl:grid-cols-[0.62fr_1.1fr_1fr_0.9fr_0.88fr]">
                 <span className="admin-table-label">Aksi</span>
                 <span className="admin-table-label">Supplier</span>
                 <span className="admin-table-label">Kontak</span>
-                <span className="admin-table-label">Brand</span>
-                <span className="admin-table-label">Produk</span>
-                <span className="admin-table-label">Variant</span>
-                <span className="admin-table-label">Dibuat</span>
-                <span className="admin-table-label">Diperbarui</span>
-                <span className="admin-table-label">Ringkasan</span>
+                <span className="admin-table-label">Keterkaitan</span>
+                <span className="admin-table-label">Aktivitas</span>
               </div>
 
               <div className="admin-table-body">
@@ -262,25 +268,25 @@ export default function AdminSuppliersPage() {
                         }
                       }}
                       className={cn(
-                        'admin-table-row md:grid-cols-[0.9fr_1fr_0.95fr_0.9fr_1fr_1fr_0.85fr_0.85fr_1fr] md:items-start',
+                        'admin-table-row xl:grid-cols-[0.62fr_1.1fr_1fr_0.9fr_0.88fr] xl:items-start',
                         editingId === supplier.id && 'bg-brand-50/50 ring-1 ring-inset ring-brand-200'
                       )}
                     >
                       <div className="admin-table-actions">
                         <p className="admin-mobile-label">Aksi</p>
-                        <Button variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Pencil size={13} />} onClick={() => startEdit(supplier)}>
+                        <AdminTableActionButton tone="muted" iconLeft={<Pencil size={13} />} onClick={() => startEdit(supplier)}>
                           Edit
-                        </Button>
-                        <Button variant="outline" size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Trash2 size={13} />} onClick={() => handleDelete(supplier)}>
+                        </AdminTableActionButton>
+                        <AdminTableActionButton tone="danger" iconLeft={<Trash2 size={13} />} onClick={() => handleDelete(supplier)}>
                           Hapus
-                        </Button>
+                        </AdminTableActionButton>
                       </div>
 
                       <div className="admin-table-cell">
                         <p className="admin-mobile-label">Supplier</p>
                         <p className="admin-row-title">{supplier.name}</p>
                         <p className="admin-row-subtitle mt-1">{supplier.code || '-'}</p>
-                        <div className="mt-2">
+                        <div className="admin-status-cluster mt-2">
                           <span className={supplier.is_active ? 'admin-status-pill admin-status-active' : 'admin-status-pill admin-status-inactive'}>
                             {supplier.is_active ? 'Aktif' : 'Nonaktif'}
                           </span>
@@ -296,76 +302,28 @@ export default function AdminSuppliersPage() {
                         <p className="admin-mobile-label">Kontak</p>
                         <div className="admin-table-summary">
                           <p><strong>PIC:</strong> {supplier.contact_person || '-'}</p>
-                          <p><strong>Email:</strong> {supplier.email || '-'}</p>
                           <p><strong>Telepon:</strong> {supplier.phone || '-'}</p>
                           <p><strong>Area:</strong> {[supplier.city, supplier.province].filter(Boolean).join(', ') || '-'}</p>
                         </div>
                       </div>
 
                       <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Brand</p>
-                        <CatalogLinkPreview
-                          label="Brand"
-                          items={supplier.linked_brand_names}
-                          total={supplier.linked_brands_count}
-                          previewCount={4}
-                          expanded={Boolean(expandedCatalog[`${supplier.id}:brands`])}
-                          onToggle={() => toggleCatalogSection(supplier.id, 'brands')}
-                        />
-                      </div>
-
-                      <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Produk</p>
-                        <CatalogLinkPreview
-                          label="Produk"
-                          items={supplier.linked_product_names}
-                          total={supplier.linked_products_count}
-                          previewCount={3}
-                          expanded={Boolean(expandedCatalog[`${supplier.id}:products`])}
-                          onToggle={() => toggleCatalogSection(supplier.id, 'products')}
-                        />
-                      </div>
-
-                      <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Variant</p>
-                        <CatalogLinkPreview
-                          label="Variant"
-                          items={supplier.linked_variant_labels}
-                          total={supplier.linked_variants_count}
-                          previewCount={2}
-                          expanded={Boolean(expandedCatalog[`${supplier.id}:variants`])}
-                          onToggle={() => toggleCatalogSection(supplier.id, 'variants')}
-                        />
-                      </div>
-
-                      <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Dibuat</p>
-                        <AdminAuditMeta date={supplier.created_at} actorName={supplier.created_by_name} fallbackActor="Admin belum tercatat" />
-                      </div>
-
-                      <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Diperbarui</p>
-                        <AdminAuditMeta date={supplier.updated_at} actorName={supplier.updated_by_name} fallbackActor="Belum ada update admin" />
-                      </div>
-
-                      <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Ringkasan</p>
+                        <p className="admin-mobile-label">Keterkaitan</p>
                         <div className="admin-table-summary">
-                          <p><strong>Movement:</strong> {supplier.inventory_movements_count}</p>
-                          <p><strong>Produk:</strong> {supplier.linked_products_count}</p>
-                          <p><strong>Variant:</strong> {supplier.linked_variants_count}</p>
-                          <p><strong>Brand:</strong> {supplier.linked_brands_count}</p>
-                          <p><strong>Produk direct:</strong> {supplier.direct_products_count}</p>
-                          <p><strong>Variant direct:</strong> {supplier.direct_variants_count}</p>
-                          <p><strong>Varian ikut supplier produk:</strong> {supplier.inherited_variants_count}</p>
-                          <p><strong>Alamat:</strong> {supplier.address || '-'}</p>
-                          <p><strong>Catatan:</strong> {supplier.notes || '-'}</p>
+                          <p><strong>Tautan katalog:</strong> {supplier.linked_products_count} produk | {supplier.linked_variants_count} varian | {supplier.linked_brands_count} brand</p>
+                          <p><strong>Pergerakan:</strong> {supplier.inventory_movements_count}</p>
+                          <p><strong>Langsung / turunan:</strong> {supplier.direct_products_count} | {supplier.inherited_variants_count}</p>
                         </div>
+                      </div>
+
+                      <div className="admin-table-cell">
+                        <p className="admin-mobile-label">Aktivitas</p>
+                        <AdminAuditMeta date={supplier.updated_at} actorName={supplier.updated_by_name} fallbackActor="Belum ada update admin" />
                       </div>
                     </div>
                   ))
                 ) : (
-                  <AdminEmptyState title="Belum ada supplier" description="Mulai dari supplier utama agar restock dan stock in punya referensi yang jelas." />
+                  <AdminEmptyState title="Belum ada supplier" description="Mulai dari supplier utama agar restock dan stok masuk punya referensi yang jelas." />
                 )}
               </div>
             </div>
@@ -385,16 +343,71 @@ export default function AdminSuppliersPage() {
             <div className="admin-panel-section">
               <AdminSectionHeader
                 title={mode === 'edit' ? 'Edit supplier' : 'Tambah supplier'}
-                description="Simpan data kontak yang nanti dipakai untuk restock, stock in, dan purchase order."
-                action={mode === 'edit' ? (
-                  <Button type="button" variant="ghost" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm}>
-                    Batal
-                  </Button>
-                ) : null}
+                description="Simpan data kontak yang nanti dipakai untuk restock, stok masuk, dan purchase order."
+                action={<AdminStatusBadge variant="soft">{mode === 'edit' ? 'Mode edit' : 'Supplier baru'}</AdminStatusBadge>}
               />
             </div>
 
             <div className="admin-form-grid">
+              <AdminNote title={mode === 'edit' ? 'Supplier terpilih' : 'Keterangan supplier'}>
+                {mode === 'edit'
+                  ? 'Perbarui identitas supplier seperlunya. Detail kontak dan status operasional dipakai lintas modul restock dan inventori.'
+                  : 'Isi data inti supplier dulu. Informasi tambahan cukup yang benar-benar dibutuhkan operasional harian.'}
+              </AdminNote>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <AdminReadonlyField
+                  label="Mode panel"
+                  value={mode === 'edit' ? 'Edit supplier' : 'Tambah supplier'}
+                  helper={mode === 'edit' ? 'Perubahan akan memperbarui supplier yang dipilih' : 'Supplier baru akan bisa dipakai di inventori dan PO'}
+                />
+                <AdminReadonlyField
+                  label="Status draft"
+                  value={form.is_active ? 'Aktif' : 'Nonaktif'}
+                  helper={selectedSupplier?.code || 'Belum ada kode supplier'}
+                />
+              </div>
+
+              {selectedSupplier && (
+                <AdminNote>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="admin-row-title">{selectedSupplier.name}</p>
+                      <p className="admin-row-subtitle mt-1">{selectedSupplier.code || 'Tanpa kode'} | {[selectedSupplier.city, selectedSupplier.province].filter(Boolean).join(', ') || 'Area belum diisi'}</p>
+                    </div>
+                    <span className={selectedSupplier.is_active ? 'admin-status-pill admin-status-active' : 'admin-status-pill admin-status-inactive'}>
+                      {selectedSupplier.is_active ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </div>
+                  <div className="mt-4 grid gap-3">
+                    <CatalogLinkPreview
+                      label="Brand"
+                      items={selectedSupplier.linked_brand_names}
+                      total={selectedSupplier.linked_brands_count}
+                      previewCount={4}
+                      expanded={Boolean(expandedCatalog[`${selectedSupplier.id}:brands`])}
+                      onToggle={() => toggleCatalogSection(selectedSupplier.id, 'brands')}
+                    />
+                    <CatalogLinkPreview
+                      label="Produk"
+                      items={selectedSupplier.linked_product_names}
+                      total={selectedSupplier.linked_products_count}
+                      previewCount={4}
+                      expanded={Boolean(expandedCatalog[`${selectedSupplier.id}:products`])}
+                      onToggle={() => toggleCatalogSection(selectedSupplier.id, 'products')}
+                    />
+                    <CatalogLinkPreview
+                      label="Variant"
+                      items={selectedSupplier.linked_variant_labels}
+                      total={selectedSupplier.linked_variants_count}
+                      previewCount={3}
+                      expanded={Boolean(expandedCatalog[`${selectedSupplier.id}:variants`])}
+                      onToggle={() => toggleCatalogSection(selectedSupplier.id, 'variants')}
+                    />
+                  </div>
+                </AdminNote>
+              )}
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <AdminFormField label="Nama supplier">
                   <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} required />
@@ -428,20 +441,18 @@ export default function AdminSuppliersPage() {
                 </AdminFormField>
                 <AdminFormField label="Status supplier">
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
+                    <AdminChoiceButton
                       onClick={() => setForm((current) => ({ ...current, is_active: true }))}
-                      className={cn('rounded-md border px-3 py-2 text-sm font-medium transition', form.is_active ? 'border-brand-200 bg-brand-50 text-brand-600' : 'border-surface-200 bg-white text-ink-600 hover:border-brand-200')}
+                      active={form.is_active}
                     >
                       Aktif
-                    </button>
-                    <button
-                      type="button"
+                    </AdminChoiceButton>
+                    <AdminChoiceButton
                       onClick={() => setForm((current) => ({ ...current, is_active: false }))}
-                      className={cn('rounded-md border px-3 py-2 text-sm font-medium transition', !form.is_active ? 'border-surface-200 bg-surface-50 text-ink-900' : 'border-surface-200 bg-white text-ink-600 hover:border-brand-200')}
+                      active={!form.is_active}
                     >
                       Nonaktif
-                    </button>
+                    </AdminChoiceButton>
                   </div>
                 </AdminFormField>
               </div>
@@ -465,16 +476,20 @@ export default function AdminSuppliersPage() {
               </AdminFormField>
             </div>
 
-            <div className="border-t border-surface-200 px-4 py-4">
-              <div className="flex flex-wrap gap-2">
+            <AdminFormActions
+              title={mode === 'edit' ? 'Simpan perubahan supplier' : 'Tambah supplier baru'}
+              note="Kontak, area, dan status supplier di sini akan dipakai di modul PO dan inventori."
+              primaryAction={(
                 <Button type="submit" size="sm" className={ADMIN_BUTTON_CLASS} disabled={saveMutation.isPending}>
                   {saveMutation.isPending ? 'Menyimpan...' : mode === 'edit' ? 'Simpan supplier' : 'Tambah supplier'}
                 </Button>
+              )}
+              secondaryAction={(
                 <Button type="button" variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm} disabled={saveMutation.isPending}>
-                  Kosongkan
+                  Reset form
                 </Button>
-              </div>
-            </div>
+              )}
+            />
           </form>
         </AdminPanel>
       </div>

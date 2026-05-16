@@ -10,9 +10,12 @@ import {
   ADMIN_BUTTON_CLASS,
   ADMIN_SELECT_CLASS,
   AdminEmptyState,
+  AdminNote,
   AdminPageHeader,
   AdminPanel,
+  AdminReadonlyField,
   AdminSearchField,
+  AdminSectionHeader,
   AdminStatCard,
 } from '../../components/admin/AdminPrimitives'
 
@@ -41,43 +44,73 @@ export default function AdminProfitReportPage() {
   return (
     <section className="admin-page">
       <AdminPageHeader
-        kicker="Revenue vs cost"
+        kicker="Profitabilitas"
         title="Laporan profit"
-        note="Halaman ini memisahkan omzet barang kotor, diskon, gross profit, lalu menurunkannya lagi dengan biaya operasional per order seperti fee gateway, subsidi ongkir, packaging, dan biaya lain. Untuk order baru, HPP sudah dikunci di item order saat stok committed."
-        meta={`${meta.tracked_items || 0} item ter-track`}
+        note="Pantau profit bersih, HPP, biaya operasional, dan nilai stok tanpa harus membaca terlalu banyak angka sekaligus."
+        meta={`${meta.tracked_items || 0} item terpantau`}
       />
 
-      <div className="grid gap-3 sm:grid-cols-5">
-        <AdminStatCard label="Omzet barang kotor" value={formatRp(meta.gross_merchandise_revenue || 0)} />
-        <AdminStatCard label="Diskon teralokasi" value={formatRp(meta.allocated_discount || 0)} />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <AdminStatCard label="Omzet barang bersih" value={formatRp(meta.net_merchandise_revenue || 0)} />
         <AdminStatCard label="Estimasi HPP" value={formatRp(meta.estimated_cogs_paid || 0)} />
-        <AdminStatCard label="Gross profit" value={formatRp(meta.estimated_gross_profit_paid || 0)} />
+        <AdminStatCard label="Profit kotor" value={formatRp(meta.estimated_gross_profit_paid || 0)} />
+        <AdminStatCard label="Profit bersih" value={formatRp(meta.estimated_net_profit_paid || 0)} />
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <AdminStatCard label="Margin rata-rata" value={`${Number(meta.average_margin_percent || 0).toFixed(1)}%`} />
-        <AdminStatCard label="Unit fallback" value={meta.sold_units_fallback_estimated || 0} hint={`${meta.sold_units_snapshotted || 0} unit sudah pakai snapshot HPP`} />
-        <AdminStatCard label="Total dibayar customer" value={formatRp(meta.customer_paid_total || 0)} />
-        <AdminStatCard label="Pendapatan ongkir" value={formatRp(meta.shipping_revenue_collected || 0)} />
-        <AdminStatCard label="Net profit" value={formatRp(meta.estimated_net_profit_paid || 0)} />
-      </div>
-
-      <div className="mt-3 grid gap-3 sm:grid-cols-5">
-        <AdminStatCard label="Fee gateway" value={formatRp(meta.payment_gateway_fee_total || 0)} />
-        <AdminStatCard label="Subsidi ongkir" value={formatRp(meta.shipping_subsidy_cost_total || 0)} />
-        <AdminStatCard label="Packaging" value={formatRp(meta.packaging_cost_total || 0)} />
-        <AdminStatCard label="Operasional lain" value={formatRp(meta.other_operational_cost_total || 0)} />
-        <AdminStatCard label="Total ops cost" value={formatRp(meta.operational_cost_total || 0)} />
-      </div>
-
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <AdminStatCard label="Total biaya operasional" value={formatRp(meta.operational_cost_total || 0)} />
         <AdminStatCard label="Nilai stok beli" value={formatRp(meta.inventory_cost_estimate || 0)} />
-        <AdminStatCard label="Nilai stok jual" value={formatRp(meta.inventory_retail_value || 0)} />
-        <AdminStatCard label="Potensi margin stok" value={formatRp(meta.inventory_margin_potential || 0)} />
+        <AdminStatCard label="Item ter-track" value={meta.tracked_items || 0} hint={`${meta.sold_units_snapshotted || 0} unit sudah pakai snapshot HPP`} />
       </div>
 
-      <AdminPanel className="mt-4">
+      <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+        <AdminPanel>
+          <div className="admin-panel-section">
+            <AdminSectionHeader
+              title="Ringkasan profit & biaya"
+              description="Angka pendukung yang tetap penting, tapi tidak perlu memenuhi area KPI utama."
+            />
+          </div>
+
+          <div className="admin-form-grid">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AdminReadonlyField label="Omzet barang kotor" value={formatRp(meta.gross_merchandise_revenue || 0)} />
+              <AdminReadonlyField label="Diskon teralokasi" value={formatRp(meta.allocated_discount || 0)} />
+              <AdminReadonlyField label="Total dibayar customer" value={formatRp(meta.customer_paid_total || 0)} />
+              <AdminReadonlyField label="Pendapatan ongkir" value={formatRp(meta.shipping_revenue_collected || 0)} />
+              <AdminReadonlyField label="Fee gateway" value={formatRp(meta.payment_gateway_fee_total || 0)} />
+              <AdminReadonlyField label="Subsidi ongkir" value={formatRp(meta.shipping_subsidy_cost_total || 0)} />
+              <AdminReadonlyField label="Packaging" value={formatRp(meta.packaging_cost_total || 0)} />
+              <AdminReadonlyField label="Operasional lain" value={formatRp(meta.other_operational_cost_total || 0)} />
+            </div>
+
+            <AdminNote title="Catatan basis biaya">
+              HPP pesanan baru dihitung dari snapshot biaya saat stok terpakai. Item yang belum punya snapshot masih memakai estimasi cadangan.
+            </AdminNote>
+          </div>
+        </AdminPanel>
+
+        <AdminPanel>
+          <div className="admin-panel-section">
+            <AdminSectionHeader
+              title="Snapshot inventori"
+              description="Nilai stok saat ini untuk bantu baca potensi margin yang masih tersimpan di gudang."
+            />
+          </div>
+
+          <div className="admin-form-grid">
+            <div className="grid gap-3">
+              <AdminReadonlyField label="Nilai stok beli" value={formatRp(meta.inventory_cost_estimate || 0)} />
+              <AdminReadonlyField label="Nilai stok jual" value={formatRp(meta.inventory_retail_value || 0)} />
+              <AdminReadonlyField label="Potensi margin stok" value={formatRp(meta.inventory_margin_potential || 0)} />
+              <AdminReadonlyField label="Unit estimasi" value={meta.sold_units_fallback_estimated || 0} helper="Masih pakai estimasi karena belum ada snapshot HPP" />
+            </div>
+          </div>
+        </AdminPanel>
+      </div>
+
+      <AdminPanel>
         <div className="border-b border-surface-200 px-4 py-4">
           <div className="admin-toolbar-grid">
             <AdminSearchField
@@ -89,17 +122,17 @@ export default function AdminProfitReportPage() {
             <select
               value={filters.type}
               onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value }))}
-              className={`${ADMIN_SELECT_CLASS} min-w-0`}
+              className={`${ADMIN_SELECT_CLASS} min-w-0 xl:w-[12rem]`}
             >
               <option value="all">Semua tipe</option>
               <option value="product">Produk</option>
-              <option value="variant">Variant</option>
+              <option value="variant">Varian</option>
             </select>
 
             <select
               value={filters.supplier_id}
               onChange={(event) => setFilters((current) => ({ ...current, supplier_id: event.target.value }))}
-              className={`${ADMIN_SELECT_CLASS} min-w-0`}
+              className={`${ADMIN_SELECT_CLASS} min-w-0 xl:w-[12rem]`}
             >
               <option value="">Semua supplier</option>
               {supplierOptions.map((supplier) => (
@@ -112,7 +145,7 @@ export default function AdminProfitReportPage() {
             <Button
               variant="outline"
               size="sm"
-              className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto xl:justify-self-end`}
+              className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto`}
               iconLeft={<RefreshCcw size={14} />}
               onClick={() => {
                 queryClient.invalidateQueries({ queryKey: ['admin-profit-report'] })
@@ -125,32 +158,32 @@ export default function AdminProfitReportPage() {
 
         {isFetching && !isLoading && (
           <div className="border-b border-surface-200 px-4 py-3 text-sm text-ink-500">
-            Memperbarui report profit...
+            Memperbarui laporan profit...
           </div>
         )}
 
         {isError && (
           <div className="border-b border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-600">
-            {resolveErrorMessage(error, 'Report profit belum bisa dimuat.')}
+            {resolveErrorMessage(error, 'Laporan profit belum bisa dimuat.')}
           </div>
         )}
 
         <div className="px-4 py-4">
           <div className="admin-table-shell">
-            <div className="admin-table-head md:grid-cols-[1.2fr_0.95fr_1.15fr_1.15fr_1.1fr]">
+            <div className="admin-table-head xl:grid-cols-[1.2fr_0.92fr_0.95fr_0.95fr_0.88fr]">
               <span className="admin-table-label">Item</span>
               <span className="admin-table-label">Supplier</span>
-              <span className="admin-table-label">Harga</span>
-              <span className="admin-table-label">Profit paid</span>
+              <span className="admin-table-label">Margin</span>
+              <span className="admin-table-label">Profit</span>
               <span className="admin-table-label">Stok</span>
             </div>
 
             <div className="admin-table-body">
               {isLoading ? (
-                <div className="px-4 py-8 text-sm text-ink-500">Memuat report profit...</div>
+                <div className="px-4 py-8 text-sm text-ink-500">Memuat laporan profit...</div>
               ) : rows.length > 0 ? (
                 rows.map((row) => (
-                  <div key={row.key} className="admin-table-row md:grid-cols-[1.2fr_0.95fr_1.15fr_1.15fr_1.1fr] md:items-start">
+                  <div key={row.key} className="admin-table-row xl:grid-cols-[1.2fr_0.92fr_0.95fr_0.95fr_0.88fr] xl:items-start">
                     <div className="admin-table-cell">
                       <p className="admin-mobile-label">Item</p>
                       <p className="admin-row-title">{row.label}</p>
@@ -160,45 +193,35 @@ export default function AdminProfitReportPage() {
                     <div className="admin-table-cell">
                       <p className="admin-mobile-label">Supplier</p>
                       <div className="admin-table-summary">
-                        <p><strong>Nama:</strong> {row.supplier_name || '-'}</p>
-                        <p><strong>Kode:</strong> {row.supplier_code || '-'}</p>
+                        <p><strong>{row.supplier_name || '-'}</strong></p>
+                        <p>{row.supplier_code || 'Tanpa kode'}</p>
                       </div>
                     </div>
 
                     <div className="admin-table-cell">
-                      <p className="admin-mobile-label">Harga</p>
+                      <p className="admin-mobile-label">Margin</p>
                       <div className="admin-table-summary">
-                        <p><strong>Beli rata-rata:</strong> {formatRp(row.avg_purchase_cost || 0)}</p>
-                        <p><strong>Beli terakhir:</strong> {formatRp(row.last_purchase_cost || 0)}</p>
                         <p><strong>Jual aktif:</strong> {formatRp(row.selling_price || 0)}</p>
-                        <p><strong>Margin/unit:</strong> {formatRp(row.margin_per_unit || 0)} ({Number(row.margin_percent || 0).toFixed(1)}%)</p>
+                        <p><strong>Beli rata-rata:</strong> {formatRp(row.avg_purchase_cost || 0)}</p>
+                        <p><strong>Margin:</strong> {formatRp(row.margin_per_unit || 0)} | {Number(row.margin_percent || 0).toFixed(1)}%</p>
                       </div>
                     </div>
 
                     <div className="admin-table-cell">
-                      <p className="admin-mobile-label">Profit paid</p>
+                      <p className="admin-mobile-label">Profit</p>
                       <div className="admin-table-summary">
-                        <p><strong>Unit sold:</strong> {row.sold_units_paid}</p>
-                        <p><strong>Snapshot HPP:</strong> {row.sold_units_snapshotted} unit</p>
-                        <p><strong>Fallback:</strong> {row.sold_units_fallback_estimated} unit</p>
-                        <p><strong>Omzet kotor:</strong> {formatRp(row.gross_merchandise_revenue || 0)}</p>
-                        <p><strong>Diskon:</strong> {formatRp(row.allocated_discount || 0)}</p>
+                        <p><strong>Unit terjual:</strong> {row.sold_units_paid}</p>
+                        <p><strong>Profit bersih:</strong> {formatRp(row.estimated_net_profit_paid || 0)}</p>
                         <p><strong>Omzet bersih:</strong> {formatRp(row.net_merchandise_revenue || 0)}</p>
-                        <p><strong>Estimasi HPP:</strong> {formatRp(row.estimated_cogs_paid || 0)}</p>
-                        <p><strong>Gross profit:</strong> {formatRp(row.estimated_gross_profit_paid || 0)}</p>
-                        <p><strong>Ops cost:</strong> {formatRp(row.allocated_operational_cost_total || 0)}</p>
-                        <p><strong>Net profit:</strong> {formatRp(row.estimated_net_profit_paid || 0)}</p>
                       </div>
                     </div>
 
                     <div className="admin-table-cell">
                       <p className="admin-mobile-label">Stok</p>
                       <div className="admin-table-summary">
-                        <p><strong>On hand:</strong> {row.current_stock}</p>
-                        <p><strong>Gateway fee:</strong> {formatRp(row.allocated_payment_gateway_fee || 0)}</p>
-                        <p><strong>Subsidi ongkir:</strong> {formatRp(row.allocated_shipping_subsidy_cost || 0)}</p>
-                        <p><strong>Packaging:</strong> {formatRp(row.allocated_packaging_cost || 0)}</p>
-                        <p><strong>Ops lain:</strong> {formatRp(row.allocated_other_operational_cost || 0)}</p>
+                        <p><strong>Stok tersedia:</strong> {row.current_stock}</p>
+                        <p><strong>Nilai beli:</strong> {formatRp(Number(row.current_stock || 0) * Number(row.avg_purchase_cost || 0))}</p>
+                        <p><strong>Nilai jual:</strong> {formatRp(Number(row.current_stock || 0) * Number(row.selling_price || 0))}</p>
                       </div>
                     </div>
                   </div>

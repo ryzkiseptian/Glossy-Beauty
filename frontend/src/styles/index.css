@@ -136,7 +136,7 @@
   }
 
   .admin-page-header {
-    @apply flex flex-col gap-3 md:flex-row md:items-end md:justify-between;
+    @apply flex flex-col items-start gap-3;
   }
 
   .admin-page-kicker {
@@ -185,23 +185,23 @@
   }
 
   .admin-toolbar-grid {
-    @apply grid gap-3 xl:grid-cols-[minmax(0,1fr)_13rem_auto] xl:items-center;
+    @apply flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center;
   }
 
   .admin-table-shell {
-    @apply overflow-hidden rounded-lg border border-surface-200 bg-white;
+    @apply overflow-hidden rounded-xl border border-surface-200 bg-white;
   }
 
   .admin-table-head {
-    @apply hidden gap-4 border-b border-surface-200 bg-surface-50 px-4 py-3 md:grid;
+    @apply hidden gap-5 border-b border-surface-200 bg-surface-50/80 px-5 py-3 xl:grid;
   }
 
   .admin-table-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500;
+    @apply text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-500;
   }
 
   .admin-mobile-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500 md:hidden;
+    @apply text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-500 xl:hidden;
   }
 
   .admin-table-body {
@@ -209,39 +209,43 @@
   }
 
   .admin-table-row {
-    @apply grid gap-4 px-4 py-4 transition hover:bg-surface-50/65;
+    @apply grid gap-4 px-4 py-4 transition hover:bg-surface-50/70 sm:px-5;
   }
 
   .admin-table-cell {
-    @apply min-w-0 space-y-1.5;
+    @apply min-w-0 space-y-2 self-start;
   }
 
   .admin-table-actions {
-    @apply flex flex-wrap items-start gap-2;
+    @apply flex flex-wrap items-start gap-1.5;
   }
 
   .admin-table-description {
-    @apply line-clamp-3 break-words text-sm leading-6 text-ink-600;
+    @apply line-clamp-2 break-words text-sm leading-6 text-ink-600;
   }
 
   .admin-table-meta {
-    @apply text-sm font-medium text-ink-700;
+    @apply text-sm font-medium text-ink-800;
   }
 
   .admin-audit-meta {
     @apply space-y-1;
   }
 
-  .admin-audit-actor {
-    @apply text-xs leading-5 text-ink-500;
+  .admin-audit-date {
+    @apply text-sm font-medium leading-5 text-ink-800;
+  }
+
+  .admin-audit-detail {
+    @apply text-[12px] leading-5 text-ink-500;
   }
 
   .admin-table-summary {
-    @apply space-y-1.5 text-sm leading-6 text-ink-600;
+    @apply space-y-2 text-[13px] leading-5 text-ink-600;
   }
 
   .admin-table-summary strong {
-    @apply font-semibold text-ink-900;
+    @apply font-medium text-ink-800;
   }
 
   .admin-editor-panel {
@@ -265,27 +269,59 @@
   }
 
   .admin-row-title {
-    @apply min-w-0 break-words text-sm font-medium text-ink-900;
+    @apply min-w-0 break-words text-sm font-semibold leading-5 text-ink-900;
   }
 
   .admin-row-subtitle {
-    @apply min-w-0 break-words text-xs text-ink-500;
+    @apply min-w-0 break-words text-[12px] leading-5 text-ink-500;
   }
 
   .admin-row-value {
-    @apply break-words text-sm text-ink-600;
+    @apply break-words text-sm leading-6 text-ink-700;
   }
 
   .admin-form-grid {
     @apply grid gap-4 px-4 py-4;
   }
 
+  .admin-form-actions {
+    @apply border-t border-surface-200 px-4 py-4;
+  }
+
+  .admin-form-actions-copy {
+    @apply mb-3 space-y-1;
+  }
+
+  .admin-form-actions-title {
+    @apply text-sm font-semibold text-ink-900;
+  }
+
+  .admin-form-actions-note {
+    @apply text-sm leading-6 text-ink-500;
+  }
+
+  .admin-inline-actions {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  .admin-copy-block {
+    @apply space-y-1;
+  }
+
+  .admin-copy-title {
+    @apply text-sm font-semibold text-ink-900;
+  }
+
+  .admin-copy-note {
+    @apply text-sm leading-6 text-ink-500;
+  }
+
   .admin-summary-grid {
-    @apply rounded-lg border border-surface-200 bg-surface-50 px-3 py-3 text-sm;
+    @apply rounded-xl border border-surface-200 bg-surface-50/85 px-4 py-4 text-sm;
   }
 
   .admin-status-pill {
-    @apply inline-flex items-center rounded-md border px-2.5 py-1 text-[11px] font-medium;
+    @apply inline-flex items-center rounded-md border px-2 py-1 text-[11px] font-medium leading-none;
   }
 
   .admin-status-active {
@@ -294,6 +330,66 @@
 
   .admin-status-inactive {
     @apply border-surface-200 bg-surface-50 text-ink-600;
+  }
+
+  .admin-status-cluster {
+    @apply flex flex-wrap items-center gap-1.5;
+  }
+
+  .admin-table-control-grid {
+    @apply grid gap-2 sm:grid-cols-2;
+  }
+
+  .admin-split-row {
+    @apply flex items-start justify-between gap-3 rounded-lg border border-surface-200 bg-white px-3 py-2.5;
+  }
+
+  .admin-split-meta {
+    @apply text-left text-xs leading-5 text-ink-500;
+  }
+
+  .admin-note {
+    @apply rounded-xl border px-4 py-3;
+  }
+
+  .admin-note-neutral {
+    @apply border-surface-200 bg-surface-50/85 text-ink-600;
+  }
+
+  .admin-note-warning {
+    @apply border-warning-100 bg-warning-50 text-warning-800;
+  }
+
+  .admin-note-danger {
+    @apply border-danger-100 bg-danger-50 text-danger-700;
+  }
+
+  .admin-note-success {
+    @apply border-brand-100 bg-brand-50 text-brand-700;
+  }
+
+  .admin-note-title {
+    @apply text-sm font-semibold text-ink-900;
+  }
+
+  .admin-note-body {
+    @apply mt-1.5 text-sm leading-6;
+  }
+
+  .admin-readonly-field {
+    @apply rounded-xl border border-surface-200 bg-surface-50/85 px-4 py-3;
+  }
+
+  .admin-readonly-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500;
+  }
+
+  .admin-readonly-value {
+    @apply mt-2 break-words text-sm font-medium text-ink-900;
+  }
+
+  .admin-readonly-helper {
+    @apply mt-1 text-xs leading-5 text-ink-500;
   }
 }
 

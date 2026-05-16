@@ -19,12 +19,46 @@ export function formatWibDateTime(value, fallback = '-') {
   }).format(date)
 }
 
-export function formatWibDateTimeWithZone(value, fallback = '-') {
-  const formatted = formatWibDateTime(value, '')
+export function formatWibDateShort(value, fallback = '-') {
+  if (!value) return fallback
 
-  if (!formatted) {
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
     return fallback
   }
 
-  return `${formatted} WIB`
+  return new Intl.DateTimeFormat('id-ID', {
+    timeZone: WIB_TIME_ZONE,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+}
+
+export function formatWibTimeShort(value, fallback = '-') {
+  if (!value) return fallback
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
+    return fallback
+  }
+
+  return `${new Intl.DateTimeFormat('id-ID', {
+    timeZone: WIB_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)} WIB`
+}
+
+export function formatWibDateTimeWithZone(value, fallback = '-') {
+  const dateLabel = formatWibDateShort(value, '')
+  const timeLabel = formatWibTimeShort(value, '')
+
+  if (!dateLabel || !timeLabel) {
+    return fallback
+  }
+
+  return `${dateLabel} | ${timeLabel}`
 }

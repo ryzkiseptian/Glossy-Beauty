@@ -16,13 +16,18 @@ import {
   ADMIN_SELECT_CLASS,
   AdminAuditMeta,
   AdminEmptyState,
+  AdminFormActions,
   AdminFormField,
+  AdminNote,
   AdminPageHeader,
   AdminPagination,
   AdminPanel,
+  AdminReadonlyField,
   AdminSearchField,
   AdminSectionHeader,
   AdminStatCard,
+  AdminStatusBadge,
+  AdminTableActionButton,
 } from '../../components/admin/AdminPrimitives'
 import { formatWibDateTimeWithZone } from '../../utils/dateTime'
 
@@ -248,7 +253,7 @@ export default function AdminStockOpnamesPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto xl:justify-self-end`}
+                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto`}
                 iconLeft={<RefreshCcw size={14} />}
                 onClick={() => {
                   queryClient.invalidateQueries({ queryKey: ['admin-stock-opnames'] })
@@ -274,12 +279,12 @@ export default function AdminStockOpnamesPage() {
 
           <div className="px-4 py-4">
             <div className="admin-table-shell">
-              <div className="admin-table-head md:grid-cols-[0.8fr_1.05fr_0.95fr_0.9fr_1.15fr]">
+              <div className="admin-table-head xl:grid-cols-[0.56fr_1.18fr_0.88fr_0.9fr_0.86fr]">
                 <span className="admin-table-label">Aksi</span>
                 <span className="admin-table-label">Sesi</span>
                 <span className="admin-table-label">Status</span>
-                <span className="admin-table-label">Dibuat</span>
-                <span className="admin-table-label">Ringkasan</span>
+                <span className="admin-table-label">Selisih</span>
+                <span className="admin-table-label">Aktivitas</span>
               </div>
 
               <div className="admin-table-body">
@@ -289,21 +294,21 @@ export default function AdminStockOpnamesPage() {
                   stockOpnames.map((stockOpname) => (
                     <div
                       key={stockOpname.id}
-                      className={`admin-table-row md:grid-cols-[0.8fr_1.05fr_0.95fr_0.9fr_1.15fr] md:items-start ${
+                      className={`admin-table-row xl:grid-cols-[0.56fr_1.18fr_0.88fr_0.9fr_0.86fr] xl:items-start ${
                         editingId === stockOpname.id ? 'bg-brand-50/50 ring-1 ring-inset ring-brand-200' : ''
                       }`}
                     >
                       <div className="admin-table-actions">
                         <p className="admin-mobile-label">Aksi</p>
-                        <Button variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Pencil size={13} />} onClick={() => startEdit(stockOpname)}>
+                        <AdminTableActionButton tone="muted" iconLeft={<Pencil size={13} />} onClick={() => startEdit(stockOpname)}>
                           Edit
-                        </Button>
+                        </AdminTableActionButton>
                       </div>
 
                       <div className="admin-table-cell">
                         <p className="admin-mobile-label">Sesi</p>
                         <p className="admin-row-title">{stockOpname.opname_number}</p>
-                        <p className="admin-row-subtitle mt-1">{stockOpname.notes || 'Tanpa catatan sesi'}</p>
+                        <p className="admin-row-subtitle mt-1">{stockOpname.items_count} item | {stockOpname.notes || 'Tanpa catatan sesi'}</p>
                       </div>
 
                       <div className="admin-table-cell">
@@ -317,18 +322,16 @@ export default function AdminStockOpnamesPage() {
                       </div>
 
                       <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Dibuat</p>
-                        <AdminAuditMeta date={stockOpname.created_at} actorName={stockOpname.created_by_name} fallbackActor="Admin belum tercatat" />
+                        <p className="admin-mobile-label">Selisih</p>
+                        <div className="admin-table-summary">
+                          <p><strong>{formatDifference(stockOpname.total_difference)}</strong></p>
+                          <p>Sistem {stockOpname.total_system_stock} | Fisik {stockOpname.total_counted_stock}</p>
+                        </div>
                       </div>
 
                       <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Ringkasan</p>
-                        <div className="admin-table-summary">
-                          <p><strong>Item:</strong> {stockOpname.items_count}</p>
-                          <p><strong>Stok sistem:</strong> {stockOpname.total_system_stock}</p>
-                          <p><strong>Hitung fisik:</strong> {stockOpname.total_counted_stock}</p>
-                          <p><strong>Selisih:</strong> {formatDifference(stockOpname.total_difference)}</p>
-                        </div>
+                        <p className="admin-mobile-label">Aktivitas</p>
+                        <AdminAuditMeta date={stockOpname.created_at} actorName={stockOpname.created_by_name} fallbackActor="Admin belum tercatat" />
                       </div>
                     </div>
                   ))
@@ -354,25 +357,60 @@ export default function AdminStockOpnamesPage() {
               <AdminSectionHeader
                 title={mode === 'edit' ? 'Edit draft opname' : 'Buat draft opname'}
                 description="Pilih item yang dihitung, isi stok fisik, lalu simpan dulu sebagai draft sebelum apply."
-                action={mode === 'edit' ? (
-                  <Button type="button" variant="ghost" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm}>
-                    Batal
-                  </Button>
-                ) : null}
+                action={<AdminStatusBadge variant="soft">{mode === 'edit' ? 'Mode edit' : 'Draft baru'}</AdminStatusBadge>}
               />
             </div>
 
             <div className="admin-form-grid">
+              <AdminNote title={mode === 'edit' ? 'Draft opname terpilih' : 'Keterangan stock opname'}>
+                {mode === 'edit'
+                  ? 'Panel ini khusus untuk merapikan draft hitung fisik. Aksi apply tetap dipisahkan di footer supaya tidak tercampur dengan input data.'
+                  : 'Buat draft dulu, cek selisihnya, lalu apply hanya setelah angka fisik sudah benar.'}
+              </AdminNote>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <AdminReadonlyField
+                  label="Mode panel"
+                  value={mode === 'edit' ? 'Edit draft opname' : 'Buat draft opname'}
+                  helper={selectedStockOpname?.opname_number || 'Nomor sesi dibuat setelah disimpan'}
+                />
+                <AdminReadonlyField
+                  label="Status draft"
+                  value={selectedStockOpname ? STATUS_LABELS[selectedStockOpname.status] || selectedStockOpname.status : 'Draft'}
+                  helper={isApplied ? 'Data terkunci karena sudah diaplikasikan' : 'Masih bisa diperbarui sebelum apply'}
+                />
+              </div>
+
+              {selectedStockOpname && (
+                <AdminNote>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="admin-row-title">{selectedStockOpname.opname_number}</p>
+                      <p className="admin-row-subtitle mt-1">{selectedStockOpname.notes || 'Tanpa catatan sesi'}</p>
+                    </div>
+                    <span className={selectedStockOpname.status === 'applied' ? 'admin-status-pill admin-status-active' : 'admin-status-pill border-warning-100 bg-warning-50 text-warning-700'}>
+                      {STATUS_LABELS[selectedStockOpname.status] || selectedStockOpname.status}
+                    </span>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <AdminReadonlyField label="Item dicek" value={selectedStockOpname.items_count} />
+                    <AdminReadonlyField label="Stok sistem" value={selectedStockOpname.total_system_stock} />
+                    <AdminReadonlyField label="Hitung fisik" value={selectedStockOpname.total_counted_stock} />
+                    <AdminReadonlyField label="Selisih" value={formatDifference(selectedStockOpname.total_difference)} />
+                  </div>
+                </AdminNote>
+              )}
+
               {isApplied && (
-                <div className="rounded-lg border border-brand-100 bg-brand-50 px-3 py-3 text-sm text-brand-700">
-                  Sesi ini sudah diaplikasikan. Draft sudah terkunci agar histori adjustment tetap aman.
-                </div>
+                <AdminNote tone="success">
+                  <p>Sesi ini sudah diaplikasikan. Draft sudah terkunci agar histori adjustment tetap aman.</p>
+                </AdminNote>
               )}
 
               {!isApplied && mode === 'edit' && (
-                <div className="rounded-lg border border-warning-100 bg-warning-50 px-3 py-3 text-sm text-warning-800">
-                  Saat Anda klik apply, sistem akan menolak jika stok item sudah berubah sejak draft ini terakhir disimpan. Itu sengaja untuk mencegah adjustment dari snapshot yang stale.
-                </div>
+                <AdminNote tone="warning">
+                  <p>Saat Anda klik apply, sistem akan menolak jika stok item sudah berubah sejak draft ini terakhir disimpan. Itu sengaja untuk mencegah adjustment dari snapshot yang stale.</p>
+                </AdminNote>
               )}
 
               <AdminFormField label="Catatan sesi">
@@ -385,11 +423,10 @@ export default function AdminStockOpnamesPage() {
                 />
               </AdminFormField>
 
-              <div className="rounded-xl border border-surface-200 bg-surface-50/80 p-4">
+              <AdminNote title="Item dihitung">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-ink-900">Item dihitung</p>
-                    <p className="mt-1 text-xs text-ink-500">Satu item hanya boleh muncul sekali dalam satu sesi opname.</p>
+                    <p className="text-xs text-ink-500">Satu item hanya boleh muncul sekali dalam satu sesi opname.</p>
                   </div>
                   <Button type="button" variant="outline" size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Plus size={14} />} onClick={addItemRow} disabled={isApplied}>
                     Tambah item
@@ -408,6 +445,19 @@ export default function AdminStockOpnamesPage() {
 
                     return (
                       <div key={`${index}-${item.product_id}-${item.variant_id || 'product'}`} className="rounded-lg border border-surface-200 bg-white p-3">
+                        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+                          <AdminReadonlyField
+                            label="Target item"
+                            value={item.target_type === 'variant' ? variant?.shade_name || '-' : product?.name || '-'}
+                            helper={item.target_type === 'variant' ? variant?.sku || 'Variant belum dipilih' : product?.sku || 'Produk belum dipilih'}
+                          />
+                          <AdminReadonlyField
+                            label="Ringkasan selisih"
+                            value={formatDifference(difference)}
+                            helper={`Snapshot ${snapshotStock} | Supplier ${supplierName}`}
+                          />
+                        </div>
+
                         <div className="grid gap-4">
                           <div className="grid gap-4 sm:grid-cols-2">
                             <AdminFormField label="Tipe item">
@@ -488,7 +538,7 @@ export default function AdminStockOpnamesPage() {
                               </div>
                               <div className="flex items-start justify-between gap-3">
                                 <span>Supplier</span>
-                                <strong className="text-right text-ink-900">{supplierName}</strong>
+                                <strong className="text-ink-900">{supplierName}</strong>
                               </div>
                               <div className="flex items-start justify-between gap-3">
                                 <span>Selisih</span>
@@ -499,7 +549,7 @@ export default function AdminStockOpnamesPage() {
                             </div>
                           </div>
 
-                          <div className="flex justify-end">
+                          <div className="flex justify-start">
                             <Button
                               type="button"
                               variant="ghost"
@@ -516,34 +566,36 @@ export default function AdminStockOpnamesPage() {
                     )
                   })}
                 </div>
-              </div>
+              </AdminNote>
             </div>
 
-            <div className="border-t border-surface-200 px-4 py-4">
-              <div className="flex flex-wrap gap-2">
-                {!isApplied && (
-                  <Button type="submit" size="sm" className={ADMIN_BUTTON_CLASS} disabled={saveMutation.isPending || isOptionsLoading}>
-                    {saveMutation.isPending ? 'Menyimpan...' : mode === 'edit' ? 'Simpan draft' : 'Buat draft'}
-                  </Button>
-                )}
-                {!isApplied && mode === 'edit' && editingId && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={ADMIN_BUTTON_CLASS}
-                    iconLeft={<CheckCheck size={14} />}
-                    onClick={() => applyMutation.mutate(editingId)}
-                    disabled={applyMutation.isPending || saveMutation.isPending}
-                  >
-                    {applyMutation.isPending ? 'Applying...' : 'Apply ke stok'}
-                  </Button>
-                )}
-                <Button type="button" variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm} disabled={saveMutation.isPending || applyMutation.isPending}>
-                  Kosongkan
+            <AdminFormActions
+              title={isApplied ? 'Draft sudah diterapkan' : mode === 'edit' ? 'Simpan draft stock opname' : 'Buat draft stock opname'}
+              note={isApplied ? 'Dokumen ini sudah masuk ke stok, jadi area ini tinggal dipakai untuk cek atau mulai draft baru.' : 'Simpan draft dulu sebelum apply ke stok agar hasil hitung bisa dicek tim operasional.'}
+              primaryAction={!isApplied ? (
+                <Button type="submit" size="sm" className={ADMIN_BUTTON_CLASS} disabled={saveMutation.isPending || isOptionsLoading}>
+                  {saveMutation.isPending ? 'Menyimpan...' : mode === 'edit' ? 'Simpan draft' : 'Buat draft'}
                 </Button>
-              </div>
-            </div>
+              ) : null}
+              secondaryAction={!isApplied && mode === 'edit' && editingId ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={ADMIN_BUTTON_CLASS}
+                  iconLeft={<CheckCheck size={14} />}
+                  onClick={() => applyMutation.mutate(editingId)}
+                  disabled={applyMutation.isPending || saveMutation.isPending}
+                >
+                  {applyMutation.isPending ? 'Menerapkan...' : 'Terapkan ke stok'}
+                </Button>
+              ) : null}
+              tertiaryAction={(
+                <Button type="button" variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm} disabled={saveMutation.isPending || applyMutation.isPending}>
+                  Reset form
+                </Button>
+              )}
+            />
           </form>
         </AdminPanel>
       </div>

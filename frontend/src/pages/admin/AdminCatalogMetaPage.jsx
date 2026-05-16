@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, RefreshCcw, Shapes, Tag, Trash2 } from 'lucide-react'
+import { Pencil, Plus, RefreshCcw, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import {
   createAdminBrand,
@@ -18,14 +18,18 @@ import { InlineLoader } from '../../components/ui/PageState'
 import {
   ADMIN_BUTTON_CLASS,
   AdminAuditMeta,
+  AdminFormActions,
   AdminFormField,
+  AdminNote,
   AdminPageHeader,
   AdminPagination,
   AdminPanel,
+  AdminReadonlyField,
   AdminSearchField,
   AdminSectionHeader,
   AdminStatCard,
   AdminStatusBadge,
+  AdminTableActionButton,
 } from '../../components/admin/AdminPrimitives'
 
 const DEFAULT_CATEGORY_FORM = {
@@ -49,7 +53,6 @@ function CatalogMetaSection({
   title,
   description,
   kicker,
-  icon,
   items,
   total,
   currentPage,
@@ -70,8 +73,8 @@ function CatalogMetaSection({
   deletePending,
   extraField = null,
 }) {
-  const Icon = icon
   const usedCount = items.filter((item) => item.products_count > 0).length
+  const activeItem = editingId ? items.find((item) => String(item.id) === String(editingId)) || null : null
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
@@ -101,13 +104,11 @@ function CatalogMetaSection({
         </div>
 
         <div className="mt-4 admin-table-shell">
-          <div className="admin-table-head md:grid-cols-[0.95fr_1.15fr_1.35fr_0.95fr_0.95fr_0.8fr]">
+          <div className="admin-table-head xl:grid-cols-[0.62fr_1.3fr_0.72fr_0.88fr]">
             <span className="admin-table-label">Aksi</span>
             <span className="admin-table-label">Nama</span>
-            <span className="admin-table-label">Description</span>
-            <span className="admin-table-label">Dibuat</span>
-            <span className="admin-table-label">Diperbarui</span>
             <span className="admin-table-label">Dipakai</span>
+            <span className="admin-table-label">Aktivitas</span>
           </div>
 
           <div className="admin-table-body">
@@ -119,49 +120,31 @@ function CatalogMetaSection({
               <div className="px-4 py-8 text-sm text-ink-500">Belum ada data yang cocok dengan pencarian ini.</div>
             ) : (
               items.map((item) => (
-                <div key={item.id} className="admin-table-row md:grid-cols-[0.95fr_1.15fr_1.35fr_0.95fr_0.95fr_0.8fr] md:items-start">
+                <div key={item.id} className="admin-table-row xl:grid-cols-[0.62fr_1.3fr_0.72fr_0.88fr] xl:items-start">
                   <div className="admin-table-actions">
                     <p className="admin-mobile-label">Aksi</p>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className={ADMIN_BUTTON_CLASS}
+                    <AdminTableActionButton
+                      tone="muted"
                       iconLeft={<Pencil size={14} />}
                       onClick={() => onEdit(item)}
                     >
                       Edit
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className={ADMIN_BUTTON_CLASS}
+                    </AdminTableActionButton>
+                    <AdminTableActionButton
+                      tone="danger"
                       iconLeft={<Trash2 size={14} />}
                       onClick={() => onDelete(item)}
                       disabled={deletePending}
                     >
                       Hapus
-                    </Button>
+                    </AdminTableActionButton>
                   </div>
 
                   <div className="admin-table-cell">
                     <p className="admin-mobile-label">Nama</p>
                     <p className="admin-row-title">{item.name}</p>
                     <p className="admin-row-value break-all">{item.slug}</p>
-                  </div>
-
-                  <div className="admin-table-cell">
-                    <p className="admin-mobile-label">Description</p>
-                    <p className="admin-table-description">{item.description || '-'}</p>
-                  </div>
-
-                  <div className="admin-table-cell">
-                    <p className="admin-mobile-label">Dibuat</p>
-                    <AdminAuditMeta date={item.created_at} actorName={item.created_by_name} fallbackActor="Admin belum tercatat" />
-                  </div>
-
-                  <div className="admin-table-cell">
-                    <p className="admin-mobile-label">Diperbarui</p>
-                    <AdminAuditMeta date={item.updated_at} actorName={item.updated_by_name} fallbackActor="Belum ada update admin" />
+                    {item.description && <p className="admin-row-subtitle mt-2 line-clamp-2">{item.description}</p>}
                   </div>
 
                   <div className="admin-table-cell">
@@ -169,6 +152,11 @@ function CatalogMetaSection({
                     <AdminStatusBadge variant={item.products_count > 0 ? 'neutral' : 'soft'}>
                       {item.products_count} produk
                     </AdminStatusBadge>
+                  </div>
+
+                  <div className="admin-table-cell">
+                    <p className="admin-mobile-label">Aktivitas</p>
+                    <AdminAuditMeta date={item.updated_at} actorName={item.updated_by_name} fallbackActor="Belum ada update admin" />
                   </div>
                 </div>
               ))
@@ -190,57 +178,80 @@ function CatalogMetaSection({
           <AdminSectionHeader
             title={editingId ? `Edit ${title.toLowerCase()}` : `Tambah ${title.toLowerCase()}`}
             description={description}
-            action={(
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-50 text-brand-500">
-                <Icon size={18} />
-              </div>
-            )}
+            action={<AdminStatusBadge variant="soft">{editingId ? 'Mode edit' : `Tambah ${kicker}`}</AdminStatusBadge>}
           />
         </div>
 
-        <form className="mt-5 space-y-4" onSubmit={onSubmit}>
-          <AdminFormField label="Nama">
-            <Input
-              value={form.name}
-              onChange={(event) => onFormChange((current) => ({ ...current, name: event.target.value }))}
-              placeholder={`Nama ${title.toLowerCase()}`}
-            />
-          </AdminFormField>
+        <form onSubmit={onSubmit}>
+          <div className="admin-form-grid">
+            <AdminNote title={editingId ? `${title} terpilih` : `Keterangan ${title.toLowerCase()}`}>
+              {editingId
+                ? `${activeItem?.name || 'Data ini'} sedang dibuka untuk diperbarui. Jaga nama dan deskripsi tetap ringkas supaya katalog mudah discan.`
+                : `Isi ${title.toLowerCase()} seperlunya sebagai struktur katalog. Detail panjang lebih baik disimpan di dokumentasi internal, bukan di metadata ini.`}
+            </AdminNote>
 
-          <AdminFormField label="Slug" helper="Opsional. Kosongkan agar dibuat otomatis dari nama.">
-            <Input
-              value={form.slug}
-              onChange={(event) => onFormChange((current) => ({ ...current, slug: event.target.value }))}
-              placeholder="slug-otomatis"
-            />
-          </AdminFormField>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AdminReadonlyField
+                label="Mode panel"
+                value={editingId ? `Edit ${kicker}` : `Tambah ${kicker}`}
+                helper={editingId ? 'Perubahan akan memperbarui metadata yang ada' : 'Metadata baru akan muncul di form produk setelah disimpan'}
+              />
+              <AdminReadonlyField
+                label="Sedang dipakai"
+                value={activeItem ? `${activeItem.products_count || 0} produk` : `${usedCount} ${kicker}`}
+                helper={activeItem ? (activeItem.slug || 'Belum ada slug') : 'Jumlah entitas yang sudah aktif dipakai'}
+              />
+            </div>
 
-          <AdminFormField label="Deskripsi">
-            <Input
-              as="textarea"
-              rows={4}
-              value={form.description}
-              onChange={(event) => onFormChange((current) => ({ ...current, description: event.target.value }))}
-              placeholder={`Catatan singkat tentang ${title.toLowerCase()}`}
-              className="min-h-[120px] rounded-2xl"
-            />
-          </AdminFormField>
+            <AdminFormField label="Nama">
+              <Input
+                value={form.name}
+                onChange={(event) => onFormChange((current) => ({ ...current, name: event.target.value }))}
+                placeholder={`Nama ${title.toLowerCase()}`}
+              />
+            </AdminFormField>
 
-          {extraField}
+            <AdminFormField label="Slug" helper="Opsional. Kosongkan agar dibuat otomatis dari nama.">
+              <Input
+                value={form.slug}
+                onChange={(event) => onFormChange((current) => ({ ...current, slug: event.target.value }))}
+                placeholder="slug-otomatis"
+              />
+            </AdminFormField>
 
-          <div className="flex flex-wrap gap-2 pt-2">
-            <Button
-              type="submit"
-              className={ADMIN_BUTTON_CLASS}
-              iconLeft={editingId ? <Pencil size={14} /> : <Plus size={14} />}
-              disabled={savePending}
-            >
-              {savePending ? 'Menyimpan...' : editingId ? 'Simpan perubahan' : `Tambah ${title.toLowerCase()}`}
-            </Button>
-            <Button type="button" variant="secondary" className={ADMIN_BUTTON_CLASS} onClick={onReset}>
-              Kosongkan
-            </Button>
+            <AdminFormField label="Deskripsi">
+              <Input
+                as="textarea"
+                rows={4}
+                value={form.description}
+                onChange={(event) => onFormChange((current) => ({ ...current, description: event.target.value }))}
+                placeholder={`Catatan singkat tentang ${title.toLowerCase()}`}
+                className="min-h-[120px] rounded-lg"
+              />
+            </AdminFormField>
+
+            {extraField}
           </div>
+
+          <AdminFormActions
+            title={editingId ? 'Simpan perubahan data' : `Tambah ${title.toLowerCase()}`}
+            note={`Nama, slug, dan deskripsi ${title.toLowerCase()} akan dipakai lintas modul katalog.`}
+            primaryAction={(
+              <Button
+                type="submit"
+                className={ADMIN_BUTTON_CLASS}
+                iconLeft={editingId ? <Pencil size={14} /> : <Plus size={14} />}
+                disabled={savePending}
+              >
+                {savePending ? 'Menyimpan...' : editingId ? 'Simpan perubahan' : `Tambah ${title.toLowerCase()}`}
+              </Button>
+            )}
+            secondaryAction={(
+              <Button type="button" variant="secondary" className={ADMIN_BUTTON_CLASS} onClick={onReset}>
+                Reset form
+              </Button>
+            )}
+          />
         </form>
       </AdminPanel>
     </div>
@@ -396,7 +407,6 @@ export default function AdminCatalogMetaPage() {
         title="Kategori"
         kicker="kategori"
         description="Kelompokkan produk dengan kategori yang rapi supaya filter dan pricing lebih mudah dikelola."
-        icon={Shapes}
         items={categories}
         total={categoryData?.total || 0}
         currentPage={categoryData?.current_page || 1}
@@ -423,8 +433,7 @@ export default function AdminCatalogMetaPage() {
       <CatalogMetaSection
         title="Brand"
         kicker="brand"
-        description="Simpan identitas brand agar katalog dan rekomendasi harga tetap punya source of truth yang jelas."
-        icon={Tag}
+        description="Simpan identitas brand agar katalog dan rekomendasi harga tetap punya acuan utama yang jelas."
         items={brands}
         total={brandData?.total || 0}
         currentPage={brandData?.current_page || 1}
@@ -447,7 +456,7 @@ export default function AdminCatalogMetaPage() {
         savePending={brandMutation.isPending}
         deletePending={deleteBrandMutation.isPending}
         extraField={(
-          <AdminFormField label="Logo URL" helper="Opsional. Bisa diisi link CDN atau storage image brand.">
+          <AdminFormField label="URL logo" helper="Opsional. Bisa diisi link CDN atau storage image brand.">
             <Input
               value={brandForm.logo}
               onChange={(event) => setBrandForm((current) => ({ ...current, logo: event.target.value }))}

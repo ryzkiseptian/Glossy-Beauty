@@ -14,10 +14,10 @@ import Badge from '../components/ui/Badge'
 
 const HERO_BANNERS = [
   {
-    eyebrow: 'Signature edit',
+    eyebrow: 'Daily favorites',
     title: 'Makeup essentials dengan hasil akhir yang polished dan elegan.',
     description: 'Kurasi produk untuk rutinitas harian yang terasa ringan, terlihat rapi, dan tetap modern di setiap detail.',
-    primaryLabel: 'Shop the edit',
+    primaryLabel: 'Find your favorite ',
     primaryTo: '/katalog',
     secondaryLabel: 'New arrivals',
     secondaryTo: '/katalog?sort=terbaru',
@@ -29,7 +29,7 @@ const HERO_BANNERS = [
     backgroundSize: 'cover',
   },
   {
-    eyebrow: 'Complexion edit',
+    eyebrow: 'Base essentials',
     title: 'Base makeup dengan shade yang lebih presisi dan finish yang seimbang.',
     description: 'Cushion dan foundation terkurasi untuk tampilan complexion yang halus, natural, dan nyaman dipakai sepanjang hari.',
     primaryLabel: 'Find your shade',
@@ -44,10 +44,10 @@ const HERO_BANNERS = [
     backgroundSize: '112%',
   },
   {
-    eyebrow: 'Finishing edit',
+    eyebrow: 'Stay flawless',
     title: 'Sentuhan akhir yang menjaga makeup tetap refined lebih lama.',
     description: 'Lip product dan setting spray pilihan untuk melengkapi tampilan dengan hasil akhir yang rapi, ringan, dan tahan lebih lama.',
-    primaryLabel: 'Explore lip edit',
+    primaryLabel: 'Explore lip here',
     primaryTo: '/katalog?kategori=lip',
     secondaryLabel: 'View setting spray',
     secondaryTo: '/katalog?kategori=setting-spray',
@@ -160,10 +160,10 @@ export default function HomePage() {
 
                       <div className="relative mt-8 flex flex-wrap gap-3">
                         <Badge variant="neutral" className="bg-white/88 backdrop-blur-sm">
-                          Rated 4.8/5 by customers
+                          Beauty essentials for everyday looks
                         </Badge>
                         <Badge variant="success" className="bg-white/88 backdrop-blur-sm">
-                          Free shipping min. Rp 99.000
+                          Most loved by beauty enthusiasts
                         </Badge>
                       </div>
                     </div>
@@ -200,7 +200,7 @@ export default function HomePage() {
         <section>
           <SectionHeading
             eyebrow="Pilihan favorit"
-            title="Produk yang paling sering masuk keranjang"
+            title="Most-loved beauty picks in carts"
             description="Pilihan yang paling sering dilihat, disimpan, dan dipilih kembali."
             actionLabel="Lihat semua"
             actionTo="/katalog?sort=terbaru"
@@ -330,7 +330,7 @@ export default function HomePage() {
         <section>
           <SectionHeading
             eyebrow="Baru masuk"
-            title="Produk baru yang siap kamu lihat lebih dulu"
+            title="NEW PRODUCTS JUST ARRIVED"
             description="Lihat produk terbaru yang baru masuk ke koleksi Glossy."
             actionLabel="Lihat yang baru"
             actionTo="/katalog?sort=terbaru"

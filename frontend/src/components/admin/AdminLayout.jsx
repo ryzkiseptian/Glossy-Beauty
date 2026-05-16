@@ -22,18 +22,19 @@ import { cn } from '../../utils/cn'
 import { logout as apiLogout } from '../../services/auth'
 import Button from '../ui/Button'
 import BrandLogo from '../ui/BrandLogo'
+import { ADMIN_SUBTLE_BUTTON_CLASS } from './AdminPrimitives'
 
 const MENU = [
   { label: 'Ringkasan', href: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'Produk', href: '/admin/products', icon: Package },
   { label: 'Inventory', href: '/admin/inventory', icon: Archive },
   { label: 'Stock opname', href: '/admin/stock-opnames', icon: ClipboardCheck },
-  { label: 'Profit report', href: '/admin/profit-report', icon: TrendingUp },
+  { label: 'Laporan profit', href: '/admin/profit-report', icon: TrendingUp },
   { label: 'Supplier', href: '/admin/suppliers', icon: Truck },
   { label: 'Purchase order', href: '/admin/purchase-orders', icon: ReceiptText },
   { label: 'Kategori & brand', href: '/admin/catalog', icon: Tags },
   { label: 'Pesanan', href: '/admin/orders', icon: ShoppingBag },
-  { label: 'Profil', href: '/profil', icon: User },
+  { label: 'Profil', href: '/admin/profile', icon: User },
   { label: 'Kelola user', href: '/admin/users', icon: Users, adminOnly: true },
 ]
 
@@ -47,6 +48,8 @@ export default function AdminLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const displayName = user?.nama || user?.name || 'Admin'
+  const firstName = displayName.split(' ')[0] || 'Admin'
 
   const visibleMenu = MENU.filter((item) => !item.adminOnly || user?.role === 'admin')
 
@@ -85,6 +88,7 @@ export default function AdminLayout() {
           <aside className="hidden h-fit rounded-lg border border-surface-200 bg-white p-4 xl:flex xl:flex-col xl:gap-4">
             <AdminSidebarContent
               user={user}
+              displayName={displayName}
               visibleMenu={visibleMenu}
               location={location}
               onLogout={handleLogout}
@@ -97,7 +101,7 @@ export default function AdminLayout() {
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-500">Panel admin</p>
                   <h1 className="mt-1 text-2xl font-semibold text-ink-900">
-                    Halo, {user?.name?.split(' ')[0] || 'Admin'}
+                    Halo, {firstName}
                   </h1>
                   <p className="mt-1 text-sm text-ink-500">
                     Kelola produk, pesanan, dan akun dari satu tempat yang lebih ringkas.
@@ -105,10 +109,10 @@ export default function AdminLayout() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex rounded-md border border-surface-200 px-2.5 py-1 text-xs font-medium text-ink-600">
+                  <span className="inline-flex rounded-md border border-surface-200 bg-surface-50 px-2.5 py-1 text-xs font-medium text-ink-600">
                     {user?.role === 'admin' ? 'Mode admin' : 'Mode member'}
                   </span>
-                  <Button as={Link} to="/" variant="outline" size="sm" className="rounded-md">
+                  <Button as={Link} to="/" variant="outline" size="sm" className={ADMIN_SUBTLE_BUTTON_CLASS}>
                     Lihat toko
                   </Button>
                 </div>
@@ -143,6 +147,7 @@ export default function AdminLayout() {
 
             <AdminSidebarContent
               user={user}
+              displayName={displayName}
               visibleMenu={visibleMenu}
               location={location}
               onLogout={handleLogout}
@@ -155,7 +160,7 @@ export default function AdminLayout() {
   )
 }
 
-function AdminSidebarContent({ user, visibleMenu, location, onLogout, onNavigate = () => {} }) {
+function AdminSidebarContent({ user, displayName, visibleMenu, location, onLogout, onNavigate = () => {} }) {
   return (
     <>
       <Link to="/admin/dashboard" onClick={onNavigate} className="flex items-center gap-3">
@@ -167,10 +172,10 @@ function AdminSidebarContent({ user, visibleMenu, location, onLogout, onNavigate
       <div className="rounded-lg border border-surface-200 bg-surface-50 p-3">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-ink-900 text-sm font-semibold text-white">
-            {(user?.name || 'A').charAt(0).toUpperCase()}
+            {(displayName || 'A').charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-ink-900">{user?.name || 'Admin'}</p>
+            <p className="truncate text-sm font-medium text-ink-900">{displayName || 'Admin'}</p>
             <p className="truncate text-xs text-ink-500">{formatRoleLabel(user?.role)}</p>
           </div>
         </div>
@@ -204,7 +209,7 @@ function AdminSidebarContent({ user, visibleMenu, location, onLogout, onNavigate
         onClick={onLogout}
         variant="outline"
         size="sm"
-        className="mt-5 w-full justify-center rounded-md"
+        className={`mt-5 w-full justify-center ${ADMIN_SUBTLE_BUTTON_CLASS}`}
         iconLeft={<LogOut size={16} />}
       >
         Keluar

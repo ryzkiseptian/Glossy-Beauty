@@ -16,6 +16,7 @@ const RegisterPage = lazy(() => import('./pages/RegisterPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const OrdersPage = lazy(() => import('./pages/OrdersPage'))
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'))
+const AdminProfilePage = lazy(() => import('./pages/admin/AdminProfilePage'))
 const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage'))
 const AdminInventoryPage = lazy(() => import('./pages/admin/AdminInventoryPage'))
 const AdminProfitReportPage = lazy(() => import('./pages/admin/AdminProfitReportPage'))
@@ -51,6 +52,7 @@ export default function App() {
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
           <Route element={<AdminLayout />}>
             <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+            <Route path="/admin/profile" element={<AdminProfilePage />} />
             <Route path="/admin/products" element={<AdminProductsPage />} />
             <Route path="/admin/inventory" element={<AdminInventoryPage />} />
             <Route path="/admin/profit-report" element={<AdminProfitReportPage />} />

@@ -17,13 +17,18 @@ import {
   ADMIN_SELECT_CLASS,
   AdminAuditMeta,
   AdminEmptyState,
+  AdminFormActions,
   AdminFormField,
+  AdminNote,
   AdminPageHeader,
   AdminPagination,
   AdminPanel,
+  AdminReadonlyField,
   AdminSearchField,
   AdminSectionHeader,
   AdminStatCard,
+  AdminStatusBadge,
+  AdminTableActionButton,
 } from '../../components/admin/AdminPrimitives'
 
 const DEFAULT_ITEM = {
@@ -226,10 +231,10 @@ export default function AdminPurchaseOrdersPage() {
   return (
     <section className="admin-page">
       <AdminPageHeader
-        kicker="Procurement"
+        kicker="Pengadaan"
         title="Purchase order"
-        note="PO sekarang sudah nyambung ke supplier, receiving, dan penambahan stok otomatis ke inventory movement."
-        meta={`${data?.total || 0} purchase order`}
+        note="PO sekarang sudah nyambung ke supplier, receiving, dan penambahan stok otomatis ke riwayat stok."
+        meta={`${data?.total || 0} PO`}
         action={(
           <Button size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Plus size={15} />} onClick={resetForm}>
             Buat PO
@@ -239,9 +244,9 @@ export default function AdminPurchaseOrdersPage() {
 
       <div className="grid gap-3 sm:grid-cols-4">
         <AdminStatCard label="Total PO" value={isLoading ? '...' : data?.total || 0} />
-        <AdminStatCard label="Submitted" value={isLoading ? '...' : submittedCount} />
-        <AdminStatCard label="Partial" value={isLoading ? '...' : partialCount} />
-        <AdminStatCard label="Received" value={isLoading ? '...' : completedCount} />
+        <AdminStatCard label="Dikirim" value={isLoading ? '...' : submittedCount} />
+        <AdminStatCard label="Parsial" value={isLoading ? '...' : partialCount} />
+        <AdminStatCard label="Diterima" value={isLoading ? '...' : completedCount} />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
@@ -290,7 +295,7 @@ export default function AdminPurchaseOrdersPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto xl:justify-self-end`}
+                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto`}
                 iconLeft={<RefreshCcw size={14} />}
                 onClick={() => queryClient.invalidateQueries({ queryKey: ['admin-purchase-orders'] })}
               >
@@ -313,12 +318,12 @@ export default function AdminPurchaseOrdersPage() {
 
           <div className="px-4 py-4">
             <div className="admin-table-shell">
-              <div className="admin-table-head md:grid-cols-[0.8fr_1.1fr_0.95fr_0.9fr_1.05fr]">
+              <div className="admin-table-head xl:grid-cols-[0.56fr_1.2fr_1fr_0.82fr_0.86fr]">
                 <span className="admin-table-label">Aksi</span>
                 <span className="admin-table-label">PO</span>
                 <span className="admin-table-label">Supplier</span>
-                <span className="admin-table-label">Dibuat</span>
-                <span className="admin-table-label">Ringkasan</span>
+                <span className="admin-table-label">Status</span>
+                <span className="admin-table-label">Aktivitas</span>
               </div>
 
               <div className="admin-table-body">
@@ -328,21 +333,21 @@ export default function AdminPurchaseOrdersPage() {
                   purchaseOrders.map((purchaseOrder) => (
                     <div
                       key={purchaseOrder.id}
-                      className={`admin-table-row md:grid-cols-[0.8fr_1.1fr_0.95fr_0.9fr_1.05fr] md:items-start ${
+                      className={`admin-table-row xl:grid-cols-[0.56fr_1.2fr_1fr_0.82fr_0.86fr] xl:items-start ${
                         editingId === purchaseOrder.id ? 'bg-brand-50/50 ring-1 ring-inset ring-brand-200' : ''
                       }`}
                     >
                       <div className="admin-table-actions">
                         <p className="admin-mobile-label">Aksi</p>
-                        <Button variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Pencil size={13} />} onClick={() => startEdit(purchaseOrder)}>
+                        <AdminTableActionButton tone="muted" iconLeft={<Pencil size={13} />} onClick={() => startEdit(purchaseOrder)}>
                           Edit
-                        </Button>
+                        </AdminTableActionButton>
                       </div>
 
                       <div className="admin-table-cell">
                         <p className="admin-mobile-label">PO</p>
                         <p className="admin-row-title">{purchaseOrder.po_number}</p>
-                        <p className="admin-row-subtitle mt-1">{STATUS_LABELS[purchaseOrder.status] || purchaseOrder.status}</p>
+                        <p className="admin-row-subtitle mt-1">{purchaseOrder.items.length} item | target {purchaseOrder.expected_at || '-'}</p>
                       </div>
 
                       <div className="admin-table-cell">
@@ -354,18 +359,16 @@ export default function AdminPurchaseOrdersPage() {
                       </div>
 
                       <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Dibuat</p>
-                        <AdminAuditMeta date={purchaseOrder.created_at} actorName={purchaseOrder.created_by_name} fallbackActor="Admin belum tercatat" />
+                        <p className="admin-mobile-label">Status</p>
+                        <div className="admin-table-summary">
+                          <p><strong>{STATUS_LABELS[purchaseOrder.status] || purchaseOrder.status}</strong></p>
+                          <p>Ordered {purchaseOrder.total_ordered} | Received {purchaseOrder.total_received}</p>
+                        </div>
                       </div>
 
                       <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Ringkasan</p>
-                        <div className="admin-table-summary">
-                          <p><strong>Ordered:</strong> {purchaseOrder.total_ordered}</p>
-                          <p><strong>Received:</strong> {purchaseOrder.total_received}</p>
-                          <p><strong>Items:</strong> {purchaseOrder.items.length}</p>
-                          <p><strong>Target datang:</strong> {purchaseOrder.expected_at || '-'}</p>
-                        </div>
+                        <p className="admin-mobile-label">Aktivitas</p>
+                        <AdminAuditMeta date={purchaseOrder.created_at} actorName={purchaseOrder.created_by_name} fallbackActor="Admin belum tercatat" />
                       </div>
                     </div>
                   ))
@@ -390,17 +393,16 @@ export default function AdminPurchaseOrdersPage() {
               description="Ringkasan cepat untuk lihat item yang paling sering direceive dan supplier dengan spend terbesar."
             />
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              <div className="rounded-lg border border-surface-200 p-3">
-                <p className="text-sm font-semibold text-ink-900">Top item received</p>
+              <AdminNote title="Item paling sering diterima">
                 <div className="mt-3 space-y-3">
                   {analytics?.top_items?.length ? (
                     analytics.top_items.map((item) => (
-                      <div key={`${item.type}-${item.variant_id || item.product_id}`} className="flex items-start justify-between gap-3">
+                      <div key={`${item.type}-${item.variant_id || item.product_id}`} className="admin-split-row">
                         <div className="min-w-0">
                           <p className="admin-row-title">{item.label}</p>
                           <p className="admin-row-subtitle mt-1">{item.sku || item.type}</p>
                         </div>
-                        <div className="text-right text-xs text-ink-500">
+                        <div className="admin-split-meta">
                           <p>{item.received_units} unit</p>
                           <p>{formatRp(item.avg_unit_cost || 0)}</p>
                         </div>
@@ -410,19 +412,18 @@ export default function AdminPurchaseOrdersPage() {
                     <p className="text-sm text-ink-500">Belum ada data receive.</p>
                   )}
                 </div>
-              </div>
+              </AdminNote>
 
-              <div className="rounded-lg border border-surface-200 p-3">
-                <p className="text-sm font-semibold text-ink-900">Breakdown supplier</p>
+              <AdminNote title="Breakdown supplier">
                 <div className="mt-3 space-y-3">
                   {analytics?.supplier_breakdown?.length ? (
                     analytics.supplier_breakdown.map((item) => (
-                      <div key={item.supplier_id} className="flex items-start justify-between gap-3">
+                      <div key={item.supplier_id} className="admin-split-row">
                         <div className="min-w-0">
                           <p className="admin-row-title">{item.supplier_name || '-'}</p>
                           <p className="admin-row-subtitle mt-1">{item.supplier_code || '-'}</p>
                         </div>
-                        <div className="text-right text-xs text-ink-500">
+                        <div className="admin-split-meta">
                           <p>{item.purchase_orders} PO</p>
                           <p>{formatRp(item.spend || 0)}</p>
                         </div>
@@ -432,7 +433,7 @@ export default function AdminPurchaseOrdersPage() {
                     <p className="text-sm text-ink-500">Belum ada breakdown supplier.</p>
                   )}
                 </div>
-              </div>
+              </AdminNote>
             </div>
           </div>
         </AdminPanel>
@@ -441,21 +442,56 @@ export default function AdminPurchaseOrdersPage() {
           <form onSubmit={handleSubmit}>
             <div className="admin-panel-section">
               <AdminSectionHeader
-                title={mode === 'edit' ? 'Edit purchase order' : 'Buat purchase order'}
+                title={mode === 'edit' ? 'Edit PO' : 'Buat PO'}
                 description="Tentukan supplier lalu pilih produk atau shade yang akan direstock."
-                action={mode === 'edit' ? (
-                  <Button type="button" variant="ghost" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm}>
-                    Batal
-                  </Button>
-                ) : null}
+                action={<AdminStatusBadge variant="soft">{mode === 'edit' ? 'Mode edit' : 'PO baru'}</AdminStatusBadge>}
               />
             </div>
 
             <div className="admin-form-grid">
+              <AdminNote title={mode === 'edit' ? 'PO terpilih' : 'Keterangan PO'}>
+                {mode === 'edit'
+                  ? 'Gunakan panel ini untuk merapikan supplier, tanggal, dan item PO. Bagian receiving tetap dipisahkan agar aksi stok tidak tercampur dengan data draft.'
+                  : 'Isi data inti purchase order terlebih dulu. Detail pembelian yang paling penting ada di supplier, tanggal, dan item yang direstock.'}
+              </AdminNote>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <AdminReadonlyField
+                  label="Mode panel"
+                  value={mode === 'edit' ? 'Edit PO' : 'Buat PO'}
+                  helper={selectedPurchaseOrder?.po_number || 'Nomor PO akan dibuat setelah disimpan'}
+                />
+                <AdminReadonlyField
+                  label="Status draft"
+                  value={STATUS_LABELS[form.status] || form.status}
+                  helper={isLockedAfterReceive ? 'Sebagian field dikunci karena sudah ada receiving' : 'Masih bisa diubah sebelum receiving'}
+                />
+              </div>
+
+              {selectedPurchaseOrder && (
+                <AdminNote>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="admin-row-title">{selectedPurchaseOrder.po_number}</p>
+                      <p className="admin-row-subtitle mt-1">{selectedPurchaseOrder.supplier_name || '-'} | target datang {selectedPurchaseOrder.expected_at || '-'}</p>
+                    </div>
+                    <span className="admin-status-pill admin-status-inactive">
+                      {STATUS_LABELS[selectedPurchaseOrder.status] || selectedPurchaseOrder.status}
+                    </span>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <AdminReadonlyField label="Total ordered" value={selectedPurchaseOrder.total_ordered} />
+                    <AdminReadonlyField label="Total received" value={selectedPurchaseOrder.total_received} />
+                    <AdminReadonlyField label="Jumlah item" value={selectedPurchaseOrder.items.length} />
+                    <AdminReadonlyField label="Catatan" value={selectedPurchaseOrder.notes || '-'} />
+                  </div>
+                </AdminNote>
+              )}
+
               {isLockedAfterReceive && (
-                <div className="rounded-lg border border-warning-100 bg-warning-50 px-3 py-3 text-sm text-warning-800">
-                  PO ini sudah memiliki item yang diterima sebagian. Supplier dan target item yang sudah received sekarang dikunci agar histori stok dan costing tetap konsisten.
-                </div>
+                <AdminNote tone="warning">
+                  <p>PO ini sudah memiliki item yang diterima sebagian. Supplier dan target item yang sudah received sekarang dikunci agar histori stok dan costing tetap konsisten.</p>
+                </AdminNote>
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -511,11 +547,10 @@ export default function AdminPurchaseOrdersPage() {
                 />
               </AdminFormField>
 
-              <div className="rounded-xl border border-surface-200 bg-surface-50/80 p-4">
+              <AdminNote title="Item PO">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-ink-900">Item PO</p>
-                    <p className="mt-1 text-xs text-ink-500">Tiap item bisa produk simple atau shade variant.</p>
+                    <p className="text-xs text-ink-500">Tiap item bisa berupa produk utama atau shade varian.</p>
                   </div>
                   <Button type="button" variant="outline" size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Plus size={14} />} onClick={addItemRow}>
                     Tambah item
@@ -528,9 +563,23 @@ export default function AdminPurchaseOrdersPage() {
                     const variants = product?.variants || []
                     const existingReceivedItem = selectedPurchaseOrder?.items?.find((entry) => entry.id === item.id)
                     const lockItemTarget = Number(existingReceivedItem?.qty_received || 0) > 0
+                    const selectedVariant = variants.find((entry) => String(entry.id) === String(item.variant_id)) || null
 
                     return (
                       <div key={`${item.id || 'new'}-${index}`} className="rounded-lg border border-surface-200 bg-white p-3">
+                        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+                          <AdminReadonlyField
+                            label="Target item"
+                            value={item.target_type === 'variant' ? selectedVariant?.shade_name || '-' : product?.name || '-'}
+                            helper={item.target_type === 'variant' ? selectedVariant?.sku || 'Varian belum dipilih' : product?.sku || 'Produk belum dipilih'}
+                          />
+                          <AdminReadonlyField
+                            label="Status item"
+                            value={lockItemTarget ? 'Terkunci' : 'Masih bisa diubah'}
+                            helper={lockItemTarget ? 'Sudah ada jumlah diterima pada item ini' : 'Belum ada receiving pada item ini'}
+                          />
+                        </div>
+
                         <div className="grid gap-4">
                           <div className="grid gap-4 sm:grid-cols-2">
                             <AdminFormField label="Tipe item">
@@ -541,7 +590,7 @@ export default function AdminPurchaseOrdersPage() {
                                 disabled={lockItemTarget}
                               >
                                 <option value="product">Produk</option>
-                                <option value="variant">Variant</option>
+                                <option value="variant">Varian</option>
                               </select>
                             </AdminFormField>
 
@@ -564,7 +613,7 @@ export default function AdminPurchaseOrdersPage() {
                           </div>
 
                           {item.target_type === 'variant' && (
-                            <AdminFormField label="Shade / variant">
+                            <AdminFormField label="Shade / varian">
                               <select
                                 value={item.variant_id}
                                 onChange={(event) => updateItem(index, 'variant_id', event.target.value)}
@@ -597,7 +646,7 @@ export default function AdminPurchaseOrdersPage() {
                             </AdminFormField>
                           </div>
 
-                          <div className="flex justify-end">
+                          <div className="flex justify-start">
                             <Button
                               type="button"
                               variant="ghost"
@@ -614,19 +663,23 @@ export default function AdminPurchaseOrdersPage() {
                     )
                   })}
                 </div>
-              </div>
+              </AdminNote>
             </div>
 
-            <div className="border-t border-surface-200 px-4 py-4">
-              <div className="flex flex-wrap gap-2">
+            <AdminFormActions
+              title={mode === 'edit' ? 'Simpan perubahan PO' : 'Buat draft PO'}
+              note="Supplier, item, dan biaya beli pada draft ini akan dipakai untuk proses receiving berikutnya."
+              primaryAction={(
                 <Button type="submit" size="sm" className={ADMIN_BUTTON_CLASS} disabled={saveMutation.isPending || isOptionsLoading}>
                   {saveMutation.isPending ? 'Menyimpan...' : mode === 'edit' ? 'Simpan PO' : 'Buat PO'}
                 </Button>
+              )}
+              secondaryAction={(
                 <Button type="button" variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm} disabled={saveMutation.isPending}>
-                  Kosongkan
+                  Reset form
                 </Button>
-              </div>
-            </div>
+              )}
+            />
           </form>
 
           {selectedPurchaseOrder && selectedPurchaseOrder.status !== 'cancelled' && selectedPurchaseOrder.status !== 'received' && (
@@ -634,11 +687,15 @@ export default function AdminPurchaseOrdersPage() {
               <div className="admin-panel-section">
                 <AdminSectionHeader
                   title="Receiving barang"
-                  description="Isi qty yang benar-benar datang. Sistem akan menambah stok dan mencatat inventory movement otomatis."
+                  description="Isi qty yang benar-benar datang. Sistem akan menambah stok dan mencatat riwayat stok otomatis."
                 />
               </div>
 
               <div className="admin-form-grid">
+                <AdminNote title="Keterangan receiving">
+                  Isi hanya qty yang benar-benar datang sekarang. Ini murni aksi stok masuk, jadi saya pisahkan dari form draft PO supaya lebih aman discan.
+                </AdminNote>
+
                 {selectedPurchaseOrder.items
                   .filter((item) => item.qty_remaining > 0)
                   .map((item) => (
@@ -670,11 +727,15 @@ export default function AdminPurchaseOrdersPage() {
                 </AdminFormField>
               </div>
 
-              <div className="border-t border-surface-200 px-4 py-4">
-                <Button type="submit" size="sm" className={ADMIN_BUTTON_CLASS} disabled={receiveMutation.isPending}>
-                  {receiveMutation.isPending ? 'Menyimpan receiving...' : 'Simpan receiving'}
-                </Button>
-              </div>
+              <AdminFormActions
+                title="Simpan receiving"
+                note="Qty yang diisi di area ini langsung menambah stok masuk untuk item yang diterima."
+                primaryAction={(
+                  <Button type="submit" size="sm" className={ADMIN_BUTTON_CLASS} disabled={receiveMutation.isPending}>
+                    {receiveMutation.isPending ? 'Menyimpan receiving...' : 'Simpan receiving'}
+                  </Button>
+                )}
+              />
             </form>
           )}
         </AdminPanel>

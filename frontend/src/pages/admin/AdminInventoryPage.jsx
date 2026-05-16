@@ -17,11 +17,15 @@ import {
   ADMIN_BUTTON_CLASS,
   ADMIN_SELECT_CLASS,
   AdminAuditMeta,
+  AdminChoiceButton,
   AdminEmptyState,
+  AdminFormActions,
   AdminFormField,
+  AdminNote,
   AdminPageHeader,
   AdminPagination,
   AdminPanel,
+  AdminReadonlyField,
   AdminSearchField,
   AdminSectionHeader,
   AdminStatCard,
@@ -39,12 +43,12 @@ const DEFAULT_FORM = {
 }
 
 const MOVEMENT_LABELS = {
-  stock_in: 'Stock In',
-  stock_out: 'Stock Out',
-  adjustment: 'Adjustment',
-  reserved: 'Reserved',
-  committed: 'Committed',
-  released: 'Released',
+  stock_in: 'Stok masuk',
+  stock_out: 'Stok keluar',
+  adjustment: 'Penyesuaian',
+  reserved: 'Ditahan',
+  committed: 'Terpakai',
+  released: 'Dilepas',
 }
 
 export default function AdminInventoryPage() {
@@ -101,6 +105,9 @@ export default function AdminInventoryPage() {
     () => suppliers.find((item) => String(item.id) === String(form.supplier_id)) || null,
     [form.supplier_id, suppliers]
   )
+  const selectedTargetLabel = form.target_type === 'variant'
+    ? selectedVariant?.shade_name || '-'
+    : selectedProduct?.name || '-'
 
   const saveMutation = useMutation({
     mutationFn: (payload) => {
@@ -155,16 +162,16 @@ export default function AdminInventoryPage() {
     <section className="admin-page">
       <AdminPageHeader
         kicker="Kontrol stok"
-        title="Inventory"
-        note="Semua stock in, stock out, adjustment, dan movement order sekarang mulai tercatat di satu alur histori."
-        meta={`${data?.total || 0} movement`}
+        title="Inventori"
+        note="Semua stok masuk, stok keluar, penyesuaian, dan pergerakan dari pesanan sekarang tercatat di satu histori."
+        meta={`${data?.total || 0} riwayat`}
       />
 
       <div className="grid gap-3 sm:grid-cols-5">
         <AdminStatCard label="Total unit" value={isSummaryLoading ? '...' : summary?.total_units || 0} />
-        <AdminStatCard label="Low stock" value={isSummaryLoading ? '...' : summary?.low_stock_items || 0} />
-        <AdminStatCard label="Simple SKU" value={isSummaryLoading ? '...' : summary?.simple_products || 0} />
-        <AdminStatCard label="Variant SKU" value={isSummaryLoading ? '...' : summary?.variant_skus || 0} />
+        <AdminStatCard label="Stok rendah" value={isSummaryLoading ? '...' : summary?.low_stock_items || 0} />
+        <AdminStatCard label="SKU utama" value={isSummaryLoading ? '...' : summary?.simple_products || 0} />
+        <AdminStatCard label="SKU varian" value={isSummaryLoading ? '...' : summary?.variant_skus || 0} />
         <AdminStatCard label="Supplier aktif" value={isSummaryLoading ? '...' : summary?.active_suppliers || 0} />
       </div>
 
@@ -184,12 +191,12 @@ export default function AdminInventoryPage() {
                 className={`${ADMIN_SELECT_CLASS} min-w-0`}
               >
                 <option value="all">Semua tipe</option>
-                <option value="stock_in">Stock In</option>
-                <option value="stock_out">Stock Out</option>
-                <option value="adjustment">Adjustment</option>
-                <option value="reserved">Reserved</option>
-                <option value="committed">Committed</option>
-                <option value="released">Released</option>
+                <option value="stock_in">Stok masuk</option>
+                <option value="stock_out">Stok keluar</option>
+                <option value="adjustment">Penyesuaian</option>
+                <option value="reserved">Ditahan</option>
+                <option value="committed">Terpakai</option>
+                <option value="released">Dilepas</option>
               </select>
 
               <select
@@ -208,7 +215,7 @@ export default function AdminInventoryPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto xl:justify-self-end`}
+                className={`${ADMIN_BUTTON_CLASS} w-full justify-center xl:w-auto`}
                 iconLeft={<RefreshCcw size={14} />}
                 onClick={() => {
                   queryClient.invalidateQueries({ queryKey: ['admin-inventory-summary'] })
@@ -235,20 +242,19 @@ export default function AdminInventoryPage() {
 
           <div className="px-4 py-4">
             <div className="admin-table-shell">
-              <div className="admin-table-head md:grid-cols-[0.9fr_1.15fr_0.95fr_0.95fr_1.05fr]">
+              <div className="admin-table-head xl:grid-cols-[0.7fr_1.25fr_0.95fr_0.88fr]">
                 <span className="admin-table-label">Tipe</span>
                 <span className="admin-table-label">Item</span>
-                <span className="admin-table-label">Supplier</span>
-                <span className="admin-table-label">Dibuat</span>
-                <span className="admin-table-label">Ringkasan</span>
+                <span className="admin-table-label">Pergerakan</span>
+                <span className="admin-table-label">Aktivitas</span>
               </div>
 
               <div className="admin-table-body">
                 {isLoading ? (
-                  <div className="px-4 py-8 text-sm text-ink-500">Memuat histori inventory...</div>
+                  <div className="px-4 py-8 text-sm text-ink-500">Memuat histori inventori...</div>
                 ) : movements.length > 0 ? (
                   movements.map((movement) => (
-                    <div key={movement.id} className="admin-table-row md:grid-cols-[0.9fr_1.15fr_0.95fr_0.95fr_1.05fr] md:items-start">
+                    <div key={movement.id} className="admin-table-row xl:grid-cols-[0.7fr_1.25fr_0.95fr_0.88fr] xl:items-start">
                       <div className="admin-table-cell">
                         <p className="admin-mobile-label">Tipe</p>
                         <span className={getMovementBadgeClass(movement.direction)}>
@@ -263,34 +269,29 @@ export default function AdminInventoryPage() {
                         <p className="admin-mobile-label">Item</p>
                         <p className="admin-row-title">{movement.target_label}</p>
                         <p className="admin-row-subtitle mt-1">{movement.sku || movement.target_type}</p>
+                        <p className="admin-row-subtitle mt-2">
+                          Supplier: {movement.supplier_name || '-'}{movement.supplier_code ? ` (${movement.supplier_code})` : ''}
+                        </p>
                       </div>
 
                       <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Supplier</p>
-                        <div className="admin-table-summary">
-                          <p><strong>Nama:</strong> {movement.supplier_name || '-'}</p>
-                          <p><strong>Kode:</strong> {movement.supplier_code || '-'}</p>
-                        </div>
-                      </div>
-
-                      <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Dibuat</p>
-                        <AdminAuditMeta date={movement.created_at} actorName={movement.created_by_name} fallbackActor="Sistem" />
-                      </div>
-
-                      <div className="admin-table-cell">
-                        <p className="admin-mobile-label">Ringkasan</p>
+                        <p className="admin-mobile-label">Pergerakan</p>
                         <div className="admin-table-summary">
                           <p><strong>Qty:</strong> {movement.quantity}</p>
                           <p><strong>Sebelum:</strong> {movement.stock_before}</p>
                           <p><strong>Sesudah:</strong> {movement.stock_after}</p>
-                          <p><strong>Catatan:</strong> {movement.notes || '-'}</p>
+                          <p className="line-clamp-2"><strong>Catatan:</strong> {movement.notes || '-'}</p>
                         </div>
+                      </div>
+
+                      <div className="admin-table-cell">
+                        <p className="admin-mobile-label">Aktivitas</p>
+                        <AdminAuditMeta date={movement.created_at} actorName={movement.created_by_name} fallbackActor="Sistem" />
                       </div>
                     </div>
                   ))
                 ) : (
-                  <AdminEmptyState title="Belum ada movement stok" description="Mulai dari stock in atau adjustment pertama agar histori inventory terbentuk." />
+                  <AdminEmptyState title="Belum ada pergerakan stok" description="Mulai dari stok masuk atau penyesuaian pertama agar histori inventori cepat terbentuk." />
                 )}
               </div>
             </div>
@@ -306,7 +307,7 @@ export default function AdminInventoryPage() {
 
           <div className="border-t border-surface-200 px-4 py-4">
             <AdminSectionHeader
-              title="Low stock operasional"
+              title="Stok rendah operasional"
               description="Item dengan stok 10 atau kurang, siap dipakai untuk prioritas restock."
             />
             <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_0.85fr_0.95fr_0.7fr]">
@@ -349,20 +350,24 @@ export default function AdminInventoryPage() {
                 <p className="text-sm text-ink-500">Memuat item low stock...</p>
               ) : lowStockItems?.length ? (
                 lowStockItems.map((item) => (
-                  <div key={`${item.type}-${item.variant_id || item.product_id}`} className="rounded-lg border border-surface-200 px-3 py-3">
+                  <AdminNote
+                    key={`${item.type}-${item.variant_id || item.product_id}`}
+                    tone={item.stock <= 3 ? 'danger' : 'warning'}
+                    className="space-y-3"
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="admin-row-title">{item.label}</p>
                         <p className="admin-row-subtitle mt-1">{item.sku || item.type}</p>
-                        <p className="mt-1 text-xs text-ink-500">
-                          Supplier: {item.supplier_name || '-'}{item.supplier_code ? ` (${item.supplier_code})` : ''}
-                        </p>
                       </div>
                       <span className={item.stock <= 3 ? 'admin-status-pill border-danger-100 bg-danger-50 text-danger-600' : 'admin-status-pill border-warning-100 bg-warning-50 text-warning-700'}>
                         Stok {item.stock}
                       </span>
                     </div>
-                  </div>
+                    <p className="text-xs leading-5 text-inherit/80">
+                      Supplier: {item.supplier_name || '-'}{item.supplier_code ? ` (${item.supplier_code})` : ''}
+                    </p>
+                  </AdminNote>
                 ))
               ) : (
                 <p className="text-sm text-ink-500">Belum ada item yang masuk low stock.</p>
@@ -376,42 +381,48 @@ export default function AdminInventoryPage() {
             <div className="admin-panel-section">
               <AdminSectionHeader
                 title="Input movement stok"
-                description="Pakai ini untuk stock in, stock out, atau adjustment manual sebelum modul purchase order masuk."
+                description="Pakai ini untuk stok masuk, stok keluar, atau penyesuaian manual sebelum modul purchase order masuk."
               />
             </div>
 
             <div className="admin-form-grid">
+              <AdminNote
+                title={form.operation === 'adjustment' ? 'Mode adjustment aktif' : 'Keterangan input'}
+                tone={form.operation === 'adjustment' ? 'warning' : 'neutral'}
+              >
+                {form.operation === 'adjustment'
+                  ? 'Penyesuaian dipakai untuk menetapkan stok akhir aktual. Pastikan angka finalnya benar sebelum disimpan.'
+                  : 'Gunakan stok masuk untuk barang datang dan stok keluar untuk pengurangan manual di luar alur order otomatis.'}
+              </AdminNote>
+
               <AdminFormField label="Tipe movement">
                 <div className="grid grid-cols-3 gap-2">
                   {['stock_in', 'stock_out', 'adjustment'].map((operation) => (
-                    <button
+                    <AdminChoiceButton
                       key={operation}
-                      type="button"
                       onClick={() => setForm((current) => ({ ...current, operation }))}
-                      className={form.operation === operation ? 'rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-600' : 'rounded-md border border-surface-200 bg-white px-3 py-2 text-sm font-medium text-ink-600 hover:border-brand-200'}
+                      active={form.operation === operation}
                     >
                       {MOVEMENT_LABELS[operation]}
-                    </button>
+                    </AdminChoiceButton>
                   ))}
                 </div>
               </AdminFormField>
 
               <AdminFormField label="Target stok">
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
+                  <AdminChoiceButton
                     onClick={() => setForm((current) => ({ ...current, target_type: 'product', variant_id: '' }))}
-                    className={form.target_type === 'product' ? 'rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-600' : 'rounded-md border border-surface-200 bg-white px-3 py-2 text-sm font-medium text-ink-600 hover:border-brand-200'}
+                    active={form.target_type === 'product'}
                   >
                     Produk
-                  </button>
-                  <button
-                    type="button"
+                  </AdminChoiceButton>
+                  <AdminChoiceButton
                     onClick={() => setForm((current) => ({ ...current, target_type: 'variant' }))}
-                    className={form.target_type === 'variant' ? 'rounded-md border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-600' : 'rounded-md border border-surface-200 bg-white px-3 py-2 text-sm font-medium text-ink-600 hover:border-brand-200'}
+                    active={form.target_type === 'variant'}
                   >
                     Variant
-                  </button>
+                  </AdminChoiceButton>
                 </div>
               </AdminFormField>
 
@@ -495,42 +506,40 @@ export default function AdminInventoryPage() {
                 />
               </AdminFormField>
 
-              <div className="admin-summary-grid">
-                <dl className="grid gap-2">
-                  <SummaryRow label="Item" value={form.target_type === 'variant' ? (selectedVariant?.shade_name || '-') : (selectedProduct?.name || '-')} />
-                  <SummaryRow label="Supplier" value={selectedSupplier?.name || '-'} />
-                  <SummaryRow label="Tipe" value={MOVEMENT_LABELS[form.operation] || '-'} />
-                  <SummaryRow
-                    label={form.operation === 'adjustment' ? 'Stok akhir' : 'Jumlah'}
-                    value={form.operation === 'adjustment' ? (form.target_stock || '0') : (form.quantity || '0')}
-                  />
-                </dl>
+              <AdminNote title="Ringkasan draft movement">
+                Periksa target item, supplier, dan jumlah sebelum menyimpan supaya histori stok tetap mudah dibaca tim operasional.
+              </AdminNote>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <AdminReadonlyField label="Item" value={selectedTargetLabel} helper={selectedProduct?.sku || selectedVariant?.sku || form.target_type} />
+                <AdminReadonlyField label="Supplier" value={selectedSupplier?.name || '-'} helper={selectedSupplier?.code || 'Tanpa supplier'} />
+                <AdminReadonlyField label="Tipe movement" value={MOVEMENT_LABELS[form.operation] || '-'} helper={form.target_type === 'variant' ? 'Target per variant' : 'Target per produk'} />
+                <AdminReadonlyField
+                  label={form.operation === 'adjustment' ? 'Stok akhir' : 'Jumlah'}
+                  value={form.operation === 'adjustment' ? (form.target_stock || '0') : (form.quantity || '0')}
+                  helper={form.operation === 'adjustment' ? 'Nilai stok final setelah penyesuaian' : 'Unit yang ditambahkan atau dikurangi'}
+                />
               </div>
             </div>
 
-            <div className="border-t border-surface-200 px-4 py-4">
-              <div className="flex flex-wrap gap-2">
+            <AdminFormActions
+              title="Simpan pergerakan stok"
+              note="Target item, supplier, dan jumlah yang aktif di atas akan dicatat ke histori stok."
+              primaryAction={(
                 <Button type="submit" size="sm" className={ADMIN_BUTTON_CLASS} iconLeft={<Plus size={14} />} disabled={submitDisabled}>
                   {saveMutation.isPending ? 'Menyimpan...' : 'Simpan movement'}
                 </Button>
+              )}
+              secondaryAction={(
                 <Button type="button" variant="secondary" size="sm" className={ADMIN_BUTTON_CLASS} onClick={resetForm} disabled={saveMutation.isPending}>
-                  Kosongkan
+                  Reset form
                 </Button>
-              </div>
-            </div>
+              )}
+            />
           </form>
         </AdminPanel>
       </div>
     </section>
-  )
-}
-
-function SummaryRow({ label, value }) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <dt className="text-ink-500">{label}</dt>
-      <dd className="text-right font-medium text-ink-900">{value}</dd>
-    </div>
   )
 }
 

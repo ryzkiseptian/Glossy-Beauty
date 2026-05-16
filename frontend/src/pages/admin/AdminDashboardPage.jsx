@@ -10,7 +10,6 @@ import {
   Truck,
 } from 'lucide-react'
 import { getAdminDashboard } from '../../services/admin'
-import Button from '../../components/ui/Button'
 import {
   AdminEmptyState,
   AdminPageHeader,
@@ -25,15 +24,15 @@ const QUICK_ACTIONS = [
   { label: 'Kelola produk', to: '/admin/products', icon: Package },
   { label: 'Kelola pesanan', to: '/admin/orders', icon: ShoppingBag },
   { label: 'Kelola supplier', to: '/admin/suppliers', icon: Truck },
-  { label: 'Kelola inventory', to: '/admin/inventory', icon: Boxes },
+  { label: 'Kelola inventori', to: '/admin/inventory', icon: Boxes },
 ]
 
 const KPI_ITEMS = [
-  { key: 'total_orders', label: 'Total order', hint: 'Semua order tersimpan', icon: ClipboardList },
-  { key: 'pending_payment_orders', label: 'Pending payment', hint: 'Order yang belum lunas', icon: AlertTriangle },
-  { key: 'paid_orders', label: 'Paid order', hint: 'Order yang sudah dibayar', icon: ShoppingBag },
-  { key: 'paid_revenue', label: 'Customer paid', hint: 'Total dibayar customer pada order paid', icon: BadgeDollarSign, currency: true },
-  { key: 'low_stock_variants', label: 'Low stock', hint: 'Variant aktif stok 5 atau kurang', icon: Boxes },
+  { key: 'total_orders', label: 'Total pesanan', hint: 'Semua pesanan tersimpan', icon: ClipboardList },
+  { key: 'pending_payment_orders', label: 'Menunggu bayar', hint: 'Pesanan yang belum lunas', icon: AlertTriangle },
+  { key: 'paid_orders', label: 'Pesanan lunas', hint: 'Pesanan yang sudah dibayar', icon: ShoppingBag },
+  { key: 'paid_revenue', label: 'Pembayaran masuk', hint: 'Total dibayar customer pada pesanan lunas', icon: BadgeDollarSign, currency: true },
+  { key: 'low_stock_variants', label: 'Stok rendah', hint: 'Varian aktif stok 5 atau kurang', icon: Boxes },
 ]
 
 function formatRp(value) {
@@ -48,8 +47,8 @@ function DashboardListRow({ title, subtitle, meta, badge, trailing }) {
         {subtitle ? <p className="admin-row-subtitle mt-1">{subtitle}</p> : null}
         {meta ? <p className="admin-activity-meta">{meta}</p> : null}
       </div>
-      <div className="min-w-0 text-left sm:text-right">
-        {badge ? <div className="flex flex-wrap justify-start gap-2 sm:justify-end">{badge}</div> : null}
+      <div className="min-w-0 text-left">
+        {badge ? <div className="flex flex-wrap justify-start gap-2">{badge}</div> : null}
         {trailing ? <div className="mt-2 text-sm font-semibold text-ink-900">{trailing}</div> : null}
       </div>
     </div>
@@ -75,7 +74,7 @@ export default function AdminDashboardPage() {
       <AdminPageHeader
         kicker="Ringkasan"
         title="Dashboard admin"
-        note="Fokus ke order, payment, stok, supplier, dan aktivitas terbaru supaya tim admin cepat ambil keputusan."
+        note="Fokus ke pesanan, pembayaran, stok, supplier, dan aktivitas terbaru supaya tim admin cepat ambil keputusan."
       />
 
       <div className="admin-quick-actions">
@@ -83,16 +82,16 @@ export default function AdminDashboardPage() {
           const QuickIcon = item.icon
 
           return (
-            <Button
+            <Link
               key={item.to}
-              as={Link}
               to={item.to}
-              variant="outline"
-              className="h-auto justify-start rounded-xl border-surface-200 px-4 py-3 text-left text-sm font-medium"
-              iconLeft={<QuickIcon size={16} />}
+              className="flex items-center gap-3 rounded-xl border border-surface-200 bg-white px-4 py-3 text-left text-sm font-medium text-ink-800 transition hover:border-brand-200 hover:bg-surface-50"
             >
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-50 text-ink-700">
+                <QuickIcon size={16} />
+              </span>
               {item.label}
-            </Button>
+            </Link>
           )
         })}
       </div>
@@ -138,7 +137,7 @@ export default function AdminDashboardPage() {
           <p className="mt-1 text-xs leading-5 text-ink-500">Produk aktif yang sudah punya supplier dan histori barang masuk</p>
         </div>
         <div className="admin-stat-box">
-          <p className="admin-stat-label">Stok di-reserve</p>
+          <p className="admin-stat-label">Stok ditahan</p>
           <p className="admin-stat-value">{isLoading ? '...' : catalogHealth.outstanding_reserved_units ?? 0}</p>
           <p className="mt-1 text-xs leading-5 text-ink-500">Unit yang masih tertahan order pending</p>
         </div>
@@ -148,7 +147,7 @@ export default function AdminDashboardPage() {
         <AdminPanel>
           <div className="border-b border-surface-200 px-4 py-3">
             <AdminSectionHeader
-              title="Recent order"
+              title="Pesanan terbaru"
               description="Pesanan terbaru yang perlu cepat dipantau."
               action={<span className="text-xs text-ink-500">{recentOrders.length} data</span>}
             />
@@ -182,7 +181,7 @@ export default function AdminDashboardPage() {
             ) : (
               <AdminEmptyState
                 title="Belum ada order"
-                description="Order customer akan muncul di sini setelah checkout pertama berhasil dibuat."
+                description="Pesanan customer akan muncul di sini setelah checkout pertama berhasil dibuat."
               />
             )}
           </div>
@@ -191,8 +190,8 @@ export default function AdminDashboardPage() {
         <AdminPanel>
           <div className="border-b border-surface-200 px-4 py-3">
             <AdminSectionHeader
-              title="Top selling product"
-              description="SKU paling banyak terjual dari order paid."
+              title="Produk terlaris"
+              description="SKU paling banyak terjual dari pesanan lunas."
               action={<span className="text-xs text-ink-500">{topSellingProducts.length} data</span>}
             />
           </div>
@@ -207,15 +206,15 @@ export default function AdminDashboardPage() {
                 <DashboardListRow
                   key={`${item.product_id}-${item.variant_id || 'product'}`}
                   title={item.label}
-                  subtitle={item.sku || 'Produk tanpa SKU variant'}
+                  subtitle={item.sku || 'Produk tanpa SKU varian'}
                   meta={`${item.sold_units} unit terjual | diskon ${formatRp(item.allocated_discount || 0)}`}
                   trailing={formatRp(item.net_merchandise_revenue ?? item.paid_revenue)}
                 />
               ))
             ) : (
               <AdminEmptyState
-                title="Belum ada penjualan paid"
-                description="Top selling akan terisi setelah ada order dengan payment status paid."
+                title="Belum ada penjualan lunas"
+                description="Produk terlaris akan terisi setelah ada pesanan dengan pembayaran lunas."
               />
             )}
           </div>
@@ -226,8 +225,8 @@ export default function AdminDashboardPage() {
         <AdminPanel>
           <div className="border-b border-surface-200 px-4 py-3">
             <AdminSectionHeader
-              title="Recent activity"
-              description="Order, purchase order, dan stock opname terbaru."
+              title="Aktivitas terbaru"
+              description="Pesanan, purchase order, dan stock opname terbaru."
               action={<span className="text-xs text-ink-500">{recentActivity.length} aktivitas</span>}
             />
           </div>
@@ -255,7 +254,7 @@ export default function AdminDashboardPage() {
             ) : (
               <AdminEmptyState
                 title="Aktivitas belum ada"
-                description="Aktivitas terbaru akan muncul saat order, PO, atau stock opname mulai berjalan."
+                description="Aktivitas terbaru akan muncul saat pesanan, PO, atau stock opname mulai berjalan."
               />
             )}
           </div>
@@ -264,7 +263,7 @@ export default function AdminDashboardPage() {
         <AdminPanel>
           <div className="border-b border-surface-200 px-4 py-3">
             <AdminSectionHeader
-              title="Supplier summary"
+              title="Ringkasan supplier"
               description="Ringkasan supplier aktif dan kontribusi stok masuk."
               action={<span className="text-xs text-ink-500">{supplierSummary.length} supplier</span>}
             />
@@ -281,7 +280,7 @@ export default function AdminDashboardPage() {
                   key={supplier.id}
                   title={supplier.name}
                   subtitle={`${supplier.code} | ${supplier.city || '-'}, ${supplier.province || '-'}`}
-                  meta={`${supplier.brands_count || 0} brand | ${supplier.products_count} produk | ${supplier.variants_count} variant | ${supplier.received_purchase_orders_count} PO diterima`}
+                  meta={`${supplier.brands_count || 0} brand | ${supplier.products_count} produk | ${supplier.variants_count} varian | ${supplier.received_purchase_orders_count} PO diterima`}
                   trailing={`${supplier.received_units} unit`}
                 />
               ))
@@ -298,8 +297,8 @@ export default function AdminDashboardPage() {
       <AdminPanel>
         <div className="border-b border-surface-200 px-4 py-3">
           <AdminSectionHeader
-            title="Stock alert"
-            description="Variant aktif yang stoknya sudah rendah dan perlu dipantau."
+            title="Peringatan stok"
+            description="Varian aktif yang stoknya sudah rendah dan perlu dipantau."
             action={<span className="text-xs text-ink-500">{stockAlerts.length} alert</span>}
           />
         </div>
@@ -322,8 +321,8 @@ export default function AdminDashboardPage() {
             ))
           ) : (
             <AdminEmptyState
-              title="Belum ada stock alert"
-              description="Saat ini belum ada variant aktif dengan stok 5 atau kurang."
+              title="Belum ada peringatan stok"
+              description="Saat ini belum ada varian aktif dengan stok 5 atau kurang."
             />
           )}
         </div>
